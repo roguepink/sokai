@@ -72,6 +72,8 @@ export const World = {
     const M = this.M = makeMaterials(Engine.renderer, q);
     makeDistrictMaterials(M, Engine.renderer, q);
     let tw = performance.now(); makeWestMaterials(M, Engine.renderer, q); this.westMs = performance.now() - tw;   // westMs = 西部の町に かかった時間(確認用)
+    // 軽量化: 地面の平らな材質は 200m の区画で まとめる(肩越しで 100m 区画が 10 こ見え、材質ごとに 10 回 描いていた。world-build.js)
+    for (const k of ['asphalt', 'sidewalk', 'pave', 'ground', 'paint', 'decal', 'pool']) if (M[k]) M[k].userData.chunk = 200;
     const B = new Builder(CHUNK, h), I = new Instancer(CHUNK, h), CB = new Builder(CHUNK * 2, h), SB = new Builder(400, h);
     I.thin = q === 'low' ? 0.45 : q === 'mid' ? 0.8 : 1;
     // ミニマップ

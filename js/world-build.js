@@ -38,7 +38,9 @@ export class Builder {
 
   bucket(mat, x = 0, z = 0) {
     let key = mat ? mat.uuid : '_';
-    if (this.chunk) key += '|' + Math.floor((x + this.half) / this.chunk) + '|' + Math.floor((z + this.half) / this.chunk);
+    // 軽量化: 地面に しく 平らな材質(道・歩道・地面の線 …)は mat.userData.chunk の 大きい区画で まとめる(三角は少ないので 描く回数を へらす方が 得)
+    const ch = this.chunk && mat && mat.userData.chunk > this.chunk ? mat.userData.chunk : this.chunk;
+    if (ch) key += '|' + Math.floor((x + this.half) / ch) + '|' + Math.floor((z + this.half) / ch);
     let b = this.map.get(key);
     if (!b) { b = new Bucket(mat); this.map.set(key, b); }
     return b;
