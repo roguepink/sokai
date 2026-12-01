@@ -424,7 +424,8 @@ export const World = {
         if (c < N - w && !blocked[c + w] && !comp[c + w]) { comp[c + w] = id; q[qt++] = c + w; }
       }
     }
-    this.comp = comp;
+    // 軽量化: 番号が 65535 までなら 2 バイトで持つ(1200×1200 マスで 5.8MB → 2.9MB)
+    this.comp = id < 65535 ? Uint16Array.from(comp) : comp;
     this._mainComp = this._compAt(0, 0);
   },
 
@@ -509,7 +510,9 @@ export const World = {
         if (m.isInstancedMesh) { if (!m.boundingBox) m.computeBoundingBox(); box = m.boundingBox; }
         else { if (!m.geometry.boundingBox && m.geometry.attributes.position && m.geometry.attributes.position.array) m.geometry.computeBoundingBox(); box = m.geometry.boundingBox; }
         if (box) { m.updateWorldMatrix(true, false); box = box.clone().applyMatrix4(m.matrixWorld); }
-        this._cullList.push({ m, x: bs.center.x, z: bs.center.z, y: bs.center.y, r: bs.radius, hide: false, hideF: false, box, vis, cvis: Math.min(vis, cv) });
+        // 天井(下向きの板だけ)の区画: カメラが 区画の いちばん高い天井より 上なら 裏側しか見えない = 描かない
+        const Mc = this.M && this.M.ceiling, down = !!Mc && (m.material === Mc || Mc.isPrototypeOf(m.material));
+        this._cullList.push({ m, x: bs.center.x, z: bs.center.z, y: bs.center.y, r: bs.radius, hide: false, hideF: false, box, down, vis, cvis: Math.min(vis, cv) });
       }
     }
     const L = this._cullList, close = Engine.viewMode !== 'top';
@@ -548,8 +551,8 @@ export const World = {
         if (sz < 0) z0 += sz; else z1 += sz;
         if (y0 > 0) y0 = 0;
       }
-      let inside = true;
-      for (let k = 0; k < 24; k += 4) {
+      let inside = !(o.down && cam.position.y > b.max.y + 0.3);
+      if (inside) for (let k = 0; k < 24; k += 4) {
         const a = P[k], bb = P[k + 1], c = P[k + 2];
         if (a * (a > 0 ? x1 : x0) + bb * (bb > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + P[k + 3] < 0) { inside = false; break; }
       }

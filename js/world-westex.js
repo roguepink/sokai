@@ -3,6 +3,7 @@
 //  - 材質は 1 つだけ(M.west)。西部の町の建物・歩道・道・岩山は ぜんぶ この材質 = 描く回数が ふえない
 //  - 看板の字は 架空の店の名前(英語の西部風の書体 + 小さい日本語)。町の名前は「SKULLDUST(ウエスタン通り)」
 import * as THREE from '../vendor/three/build/three.module.min.js';
+import { Diet } from './mem-diet.js';
 import { seeded } from './util.js';
 import { cutout } from './world-tex.js';
 
@@ -271,7 +272,8 @@ export function makeWestMaterials(M, renderer, quality) {
   const an = quality === 'low' ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
   const [fc, fe] = atlas();
   const tex = (cv) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = an; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
-  M.west = new THREE.MeshStandardMaterial({ map: tex(fc), emissiveMap: tex(fe), emissive: 0xffffff, emissiveIntensity: 1.0, vertexColors: true, roughness: 0.86, metalness: 0.02 });
+  // 軽量化: 光る窓の絵は 画質 low では 半分の大きさ(world-dtex.js と同じ)
+  M.west = new THREE.MeshStandardMaterial({ map: tex(fc), emissiveMap: tex(quality === 'low' ? Diet.half(fe) : fe), emissive: 0xffffff, emissiveIntensity: 1.0, vertexColors: true, roughness: 0.86, metalness: 0.02 });
   M.west.userData.s = [4, 4]; M.west.userData.cast = true;
   cutout(M.west);
   return M;

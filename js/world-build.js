@@ -137,10 +137,18 @@ export class Builder {
     b.v += P.count;
   }
 
-  static toGeometry(b) {
+  // pack = true: 向き(法線)を 1 方向 1 バイトに詰める(4 バイト。前は 12 バイト)。最後のメッシュ用(あとで読む形には使わない)
+  static toGeometry(b, pack = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
+    if (pack) {
+      const N = b.n, n = N.length / 3, a = new Int8Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        const x = N[i * 3], y = N[i * 3 + 1], z = N[i * 3 + 2], l = Math.hypot(x, y, z) || 1;
+        a[i * 4] = Math.round(x / l * 127); a[i * 4 + 1] = Math.round(y / l * 127); a[i * 4 + 2] = Math.round(z / l * 127);
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(a, 4, true));      // 4 つ目は あまり(4 バイトにそろえると スマホの GPU が そのまま読める)
+    } else g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
     g.setIndex(b.v > 65535 ? new THREE.Uint32BufferAttribute(b.i, 1) : new THREE.Uint16BufferAttribute(b.i, 1));
@@ -168,7 +176,7 @@ export class Builder {
       // 軽量化: 動かない まとめた形なので、描く側へ送ったら JS の配列は捨てる(mem-diet.js)
       const rs = recv && !b.mat.transparent;
       // 影を受けない まとめ形は 分身の材質で(受ける形と シェーダーが ちがうため。matVariant)
-      const mesh = new THREE.Mesh(Diet.geo(Builder.toGeometry(b)), rs || b.mat.transparent ? b.mat : matVariant(b.mat, 'norecv'));
+      const mesh = new THREE.Mesh(Diet.geo(Builder.toGeometry(b, true)), rs || b.mat.transparent ? b.mat : matVariant(b.mat, 'norecv'));
       mesh.castShadow = cast != null ? cast : !!b.mat.userData.cast;
       mesh.receiveShadow = rs;
       if (b.mat.transparent) mesh.renderOrder = order ?? 1;

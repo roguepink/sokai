@@ -3,6 +3,7 @@
 //  - SGN(看板): 縦の看板 32 枚・横の看板 16 枚・大きな広告 8 枚。日本語の文字(店の名前はすべて架空)
 // 材質は 2 つだけ(M.facade / M.sign)。どの地区の建物も同じ材質なので、描く回数が ふえない。
 import * as THREE from '../vendor/three/build/three.module.min.js';
+import { Diet } from './mem-diet.js';
 import { seeded } from './util.js';
 import { cutout, CUT } from './world-tex.js';
 
@@ -538,7 +539,8 @@ function signMaterial(map) {
 export function makeDistrictMaterials(M, renderer, quality) {
   const an = quality === 'low' ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
   const [fc, fe] = facadeAtlas();
-  const map = texOf(fc, an), em = texOf(fe, an);
+  // 軽量化: 光る窓の絵は 画質 low では 半分の大きさ(描く側の記憶 5.3MB → 1.3MB)。mid は 近くのネオンの字が ぼけるので そのまま
+  const map = texOf(fc, an), em = texOf(quality === 'low' ? Diet.half(fe) : fe, an);
   M.facade = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 1.05, vertexColors: true, roughness: 0.72, metalness: 0.06 });
   M.facade.userData.s = [4, 4]; M.facade.userData.cast = true;
   cutout(M.facade);

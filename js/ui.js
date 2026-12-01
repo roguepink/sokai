@@ -20,7 +20,12 @@ import { BossDex } from './ui-bossdex.js';
 import { WeaponIcons, CAT_NAMES } from './ui-icons.js';
 
 const $ = (id) => document.getElementById(id);
-const fmt = (n) => Math.floor(n).toLocaleString();
+// 3 けたごとに コンマ(前は toLocaleString。ダメージの数字のたびに呼ぶので 重かった)
+const fmt = (n) => {
+  n = Math.floor(n); const neg = n < 0; let s = String(neg ? -n : n);
+  if (s.length > 3 && s.indexOf('e') < 0) { let o = ''; while (s.length > 3) { o = ',' + s.slice(-3) + o; s = s.slice(0, -3); } s += o; }
+  return neg ? '-' + s : s;
+};
 const mmss = (s) => { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
 // コンボの色の段階(数が増えるほど派手に)
