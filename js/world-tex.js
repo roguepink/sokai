@@ -79,7 +79,8 @@ function heightOf(c, blur = 1) {
   let H = new Float32Array(w * h), T = new Float32Array(w * h);
   for (let i = 0, j = 0; i < H.length; i++, j += 4) H[i] = (d[j] * 0.3 + d[j + 1] * 0.55 + d[j + 2] * 0.15) / 255;
   for (let k = 0; k < blur; k++) {
-    for (let y = 0; y < h; y++) { const o = y * w; for (let x = 0; x < w; x++) T[o + x] = (H[o + (x + w - 1) % w] + H[o + x] * 2 + H[o + (x + 1) % w]) * 0.25; }
+    // 軽量化(起動): 毎点の わり算(%)を やめ、はしだけ 反対側へ つなぐ
+    for (let y = 0; y < h; y++) { const o = y * w; for (let x = 0; x < w; x++) T[o + x] = (H[o + (x === 0 ? w - 1 : x - 1)] + H[o + x] * 2 + H[o + (x === w - 1 ? 0 : x + 1)]) * 0.25; }
     for (let y = 0; y < h; y++) { const o = y * w, a = ((y + h - 1) % h) * w, b = ((y + 1) % h) * w; for (let x = 0; x < w; x++) H[o + x] = (T[a + x] + T[o + x] * 2 + T[b + x]) * 0.25; }
   }
   return H;
@@ -90,7 +91,7 @@ function emboss(x, w, h, H, amt) {
   for (let y = 0; y < h; y++) {
     const o = y * w, a = ((y + h - 1) % h) * w, b = ((y + 1) % h) * w;
     for (let xx = 0; xx < w; xx++) {
-      const d = ((H[o + (xx + 1) % w] - H[o + (xx + w - 1) % w]) + 0.4 * (H[a + xx] - H[b + xx])) * amt;
+      const d = ((H[o + (xx === w - 1 ? 0 : xx + 1)] - H[o + (xx === 0 ? w - 1 : xx - 1)]) + 0.4 * (H[a + xx] - H[b + xx])) * amt;
       const i = (o + xx) * 4;
       p[i] += d; p[i + 1] += d; p[i + 2] += d;
     }

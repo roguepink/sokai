@@ -28,7 +28,7 @@ const FILES = [
   'vendor/three/addons/shaders/CopyShader.js', 'vendor/three/addons/shaders/LuminosityHighPassShader.js',
   'vendor/three/addons/shaders/OutputShader.js', 'vendor/three/addons/shaders/FXAAShader.js', 'vendor/three/addons/shaders/VignetteShader.js',
   'js/audio-boss.js', 'js/boss-attacks.js', 'js/boss-beasts.js', 'js/boss-classic.js', 'js/boss-giants.js', 'js/boss-kit.js', 'js/boss-warn.js', 'js/fx-boss.js', 'js/ui-bossdex.js', 'js/ui-bossfx.js', 'js/world-dgen.js', 'js/world-dgen2.js', 'js/world-district.js', 'js/world-dkit.js', 'js/world-dtex.js',
-  'js/boss-kaiju.js', 'js/depth-air.js', 'js/depth-ground.js', 'js/depth-post.js', 'js/ui-icons.js', 'js/world-western.js', 'js/world-westex.js', 'js/world-westkit.js',
+  'js/boss-kaiju.js', 'js/depth-air.js', 'js/depth-ground.js', 'js/depth-post.js', 'js/ui-icons.js', 'js/world-western.js', 'js/world-westex.js', 'js/world-westkit.js', 'js/mem-diet.js',
   'js/kaiju-cam.js',
   'js/mecha.js', 'js/mecha-model.js', 'js/mecha-fx.js', 'js/mecha-crush.js', 'js/mecha-cam.js', 'js/mecha-ui.js', 'js/mecha-name.js', 'js/audio-mecha.js',
 ];

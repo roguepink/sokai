@@ -108,7 +108,7 @@ export const Render = {
     }
     B.mode = 0; B.e = null; B.hide = 0; B.split = false; B.lastPose = -99; B.born = ++this._born;
     B.fx.fill(0); B.ay = B.ap = B.ar = 0;
-    B.age = 0; B.sink = 0; B.bleed = 0; B.burnT = 0; B.twitch = 0; B.landed = false; B.splatted = false;
+    B.age = 0; B.sink = 0; B.bleed = 0; B.burnT = 0; B.twitch = 0; B.landed = false; B.splatted = false; B.still = false; B._matsOK = false;
     return B;
   },
   release(B) { if (B.mode !== 0 || !this._free.includes(B)) { B.mode = 0; B.e = null; this._free.push(B); } },
@@ -211,7 +211,7 @@ export const Render = {
           B.lastPose = this.frame;
         }
         if (d < 70) Ground.add(x, z, 0.62 * B.s * B.fat + 0.2, 0.46, B.e.y || 0);      // 足もとの丸い影
-      } else this.computeMats(B);
+      } else if (!(B.still && B._matsOK)) { this.computeMats(B); B._matsOK = !!B.still; }      // 止まった死体は 計算し直さない(zombie-gore.js)
       // 部位を書く
       const hide = B.hide;
       for (let p = 0; p < NP; p++) {

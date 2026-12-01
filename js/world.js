@@ -36,6 +36,7 @@ const CHUNK = 100;        // 見た目をまとめる区画(m)
 const CLOSE_VIS = { cactus: 130, sakura: 140, pine: 140, broad: 140, birch: 140, dead: 120, bush: 85, grass: 70, rock: 100, log: 90, grave: 100, cross: 100, hay: 110, corn: 110 };
 const OCC = 2;            // 「もう何か置いた」地図の1マス(m)
 const MAP_PX = 1024;       // ミニマップの大きさ
+const _pmF = new THREE.Matrix4(), _planes = new Float32Array(24);   // 画面の外の判定(_frustCull)
 
 export const World = {
   group: new THREE.Group(),
@@ -51,6 +52,7 @@ export const World = {
 
   init(scene) {
     scene.add(this.group);
+    this.group.matrixAutoUpdate = false;      // 軽量化: 町の入れ物は動かない(毎コマ 中の全部の位置を 計算し直さない)
     const n = Math.ceil(CONFIG.WORLD_SIZE / CELL);
     this.gw = n;
     this.grid = Array.from({ length: n * n }, () => []);
@@ -59,6 +61,8 @@ export const World = {
     this.buildNav();
     this._buildComponents();
     this.genMs = Math.round(performance.now() - t0);
+    // 軽量化: 描く直前に 画面の外の区画を 箱で しらべて 描かない(three の 丸の判定より ぴったり。_frustCull)
+    Engine.beforeRender.push(() => this._frustCull());
   },
 
   // ---------- マップを作る ----------
@@ -68,6 +72,8 @@ export const World = {
     const M = this.M = makeMaterials(Engine.renderer, q);
     makeDistrictMaterials(M, Engine.renderer, q);
     let tw = performance.now(); makeWestMaterials(M, Engine.renderer, q); this.westMs = performance.now() - tw;   // westMs = 西部の町に かかった時間(確認用)
+    // 軽量化: 地面の平らな材質は 200m の区画で まとめる(肩越しで 100m 区画が 10 こ見え、材質ごとに 10 回 描いていた。world-build.js)
+    for (const k of ['asphalt', 'sidewalk', 'pave', 'ground', 'paint', 'decal', 'pool']) if (M[k]) M[k].userData.chunk = 200;
     const B = new Builder(CHUNK, h), I = new Instancer(CHUNK, h), CB = new Builder(CHUNK * 2, h), SB = new Builder(400, h);
     I.thin = q === 'low' ? 0.45 : q === 'mid' ? 0.8 : 1;
     // ミニマップ
@@ -420,7 +426,8 @@ export const World = {
         if (c < N - w && !blocked[c + w] && !comp[c + w]) { comp[c + w] = id; q[qt++] = c + w; }
       }
     }
-    this.comp = comp;
+    // 軽量化: 番号が 65535 までなら 2 バイトで持つ(1200×1200 マスで 5.8MB → 2.9MB)
+    this.comp = id < 65535 ? Uint16Array.from(comp) : comp;
     this._mainComp = this._compAt(0, 0);
   },
 
@@ -500,7 +507,14 @@ export const World = {
         // テスト係A: 肩越し・一人称では 遠くの木・草・小物の区画(霧で半分かすむ所)は描かない(描く回数を へらす)
         const nm = m.name || '', kind = nm.startsWith('inst:') ? nm.slice(5) : '';
         const cv = !kind ? vis : CLOSE_VIS[kind] || Math.min(vis, 150);
-        this._cullList.push({ m, x: bs.center.x, z: bs.center.z, y: bs.center.y, r: bs.radius, hide: false, vis, cvis: Math.min(vis, cv) });
+        // 世界の中の箱(画面に入るかを しらべる。_frustCull)
+        let box = null;
+        if (m.isInstancedMesh) { if (!m.boundingBox) m.computeBoundingBox(); box = m.boundingBox; }
+        else { if (!m.geometry.boundingBox && m.geometry.attributes.position && m.geometry.attributes.position.array) m.geometry.computeBoundingBox(); box = m.geometry.boundingBox; }
+        if (box) { m.updateWorldMatrix(true, false); box = box.clone().applyMatrix4(m.matrixWorld); }
+        // 天井(下向きの板だけ)の区画: カメラが 区画の いちばん高い天井より 上なら 裏側しか見えない = 描かない
+        const Mc = this.M && this.M.ceiling, down = !!Mc && (m.material === Mc || Mc.isPrototypeOf(m.material));
+        this._cullList.push({ m, x: bs.center.x, z: bs.center.z, y: bs.center.y, r: bs.radius, hide: false, hideF: false, box, down, vis, cvis: Math.min(vis, cv) });
       }
     }
     const L = this._cullList, close = Engine.viewMode !== 'top';
@@ -508,7 +522,44 @@ export const World = {
       const o = L[i], dx = o.x - cam.x, dz = o.z - cam.z, dy = o.y - cam.y;
       const d = Math.sqrt(dx * dx + dz * dz + dy * dy) - o.r, v = close ? o.cvis : o.vis;
       const hide = d > (v < far ? v : far);
-      if (hide !== o.hide) { o.hide = hide; o.m.userData.culled = hide; o.m.visible = !hide && !o.m.userData.off; }
+      if (hide !== o.hide) { o.hide = hide; o.m.userData.culled = hide || o.hideF; o.m.visible = !o.m.userData.culled && !o.m.userData.off; }
+    }
+  },
+
+  // 軽量化(2026-12-02): 画面に入らない区画は 描かない(毎コマ。描く直前)。
+  // three は 区画の「丸」で しらべるので、となりの区画も 入ってしまう(広場の見下ろしで 4 割ほど むだに描いていた)。
+  // ここでは 区画の「箱」で しらべる。影を落とす物は、影の のびる分(太陽と反対へ 高さ ÷ 太陽の高さ)だけ 箱を のばす
+  _frustCull() {
+    const L = this._cullList; if (!L) return;
+    const cam = Engine.camera; if (!cam) return;
+    cam.updateMatrixWorld();
+    _pmF.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const e = _pmF.elements, P = _planes;
+    const pl = (i, a, b, c, d) => { const l = Math.hypot(a, b, c) || 1; P[i] = a / l; P[i + 1] = b / l; P[i + 2] = c / l; P[i + 3] = d / l; };
+    pl(0, e[3] - e[0], e[7] - e[4], e[11] - e[8], e[15] - e[12]); pl(4, e[3] + e[0], e[7] + e[4], e[11] + e[8], e[15] + e[12]);
+    pl(8, e[3] + e[1], e[7] + e[5], e[11] + e[9], e[15] + e[13]); pl(12, e[3] - e[1], e[7] - e[5], e[11] - e[9], e[15] - e[13]);
+    pl(16, e[3] - e[2], e[7] - e[6], e[11] - e[10], e[15] - e[14]); pl(20, e[3] + e[2], e[7] + e[6], e[11] + e[10], e[15] + e[14]);
+    const sun = Engine.sun, shOn = !!(sun && sun.castShadow && Engine.renderer.shadowMap.enabled);
+    let lx = 0, ly = 1, lz = 0;
+    if (shOn) { lx = sun.position.x - sun.target.position.x; ly = sun.position.y - sun.target.position.y; lz = sun.position.z - sun.target.position.z; const l = Math.hypot(lx, ly, lz) || 1; lx /= l; ly /= l; lz /= l; }
+    const sk = 1 / Math.max(0.3, ly), M = 3;      // M = 1〜2 コマの カメラの動き・ゆれの分(m)
+    for (let i = 0; i < L.length; i++) {
+      const o = L[i], b = o.box;
+      if (!b || o.hide) { if (o.hideF) { o.hideF = false; o.m.userData.culled = o.hide; o.m.visible = !o.hide && !o.m.userData.off; } continue; }
+      let x0 = b.min.x - M, x1 = b.max.x + M, y0 = b.min.y - M, y1 = b.max.y + M, z0 = b.min.z - M, z1 = b.max.z + M;
+      if (shOn && o.m.castShadow) {
+        const h = Math.max(0, b.max.y), sx = -lx * h * sk, sz = -lz * h * sk;
+        if (sx < 0) x0 += sx; else x1 += sx;
+        if (sz < 0) z0 += sz; else z1 += sz;
+        if (y0 > 0) y0 = 0;
+      }
+      let inside = !(o.down && cam.position.y > b.max.y + 0.3);
+      if (inside) for (let k = 0; k < 24; k += 4) {
+        const a = P[k], bb = P[k + 1], c = P[k + 2];
+        if (a * (a > 0 ? x1 : x0) + bb * (bb > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + P[k + 3] < 0) { inside = false; break; }
+      }
+      const hf = !inside;
+      if (hf !== o.hideF) { o.hideF = hf; o.m.userData.culled = hf || o.hide; o.m.visible = !o.m.userData.culled && !o.m.userData.off; }
     }
   },
 
