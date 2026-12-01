@@ -31,14 +31,14 @@ const SND = {
     for (const [i, s] of [[0, 0], [1, 7], [2, 12], [3, 19]]) A.tn(t + 0.12 * i, { dur: 1.1, gain: 0.07, a: 0.05, wave: 'triangle', f0: 392 * Math.pow(2, s / 12), verb: 0.6 });
     A.nz(t + 0.55, { dur: 1.2, gain: 0.4, a: 0.005, type: 'lowpass', f0: 3000, f1: 120, verb: 0.7 });       // かみなり
     A.tn(t + 0.55, { dur: 1.2, gain: 0.3, f0: 90, f1: 35 });
-    if (A.duckMusic) A.duckMusic(0.45, 2.5);
+    if (A.duckMusic) A.duckMusic(0.6, 1.5);
   },
   descend(A, t) {
     A.nz(t, { dur: 1.3, gain: 0.3, a: 0.3, type: 'bandpass', f0: 500, f1: 180, q: 0.8, verb: 0.3 });
     A.nz(t, { dur: 1.3, gain: 0.16, a: 0.3, type: 'highpass', f0: 3000, f1: 1500 });
     A.tn(t, { dur: 1.3, gain: 0.16, a: 0.4, wave: 'sawtooth', f0: 60, f1: 45, lp: 300 });
   },
-  land(A, t) { boom(A, t, 1.5); A.nz(t + 0.05, { dur: 2.2, gain: 0.25, type: 'lowpass', f0: 400, f1: 60, verb: 0.6 }); if (A.duckMusic) A.duckMusic(0.35, 1.5); },
+  land(A, t) { boom(A, t, 1.5); A.nz(t + 0.05, { dur: 2.2, gain: 0.25, type: 'lowpass', f0: 400, f1: 60, verb: 0.6 }); if (A.duckMusic) A.duckMusic(0.6, 1.5); },
   pose(A, t) {
     servo(A, t, 160, 380, 0.4, 0.09);
     A.tn(t + 0.35, { dur: 0.6, gain: 0.08, f0: 1100, f1: 2600, verb: 0.5 });      // 目が光る キュイーン
@@ -75,7 +75,7 @@ const SND = {
     A.tn(t, { dur: 1.25, gain: 0.12, a: 1.0, f0: 90, f1: 1300 });
     A.tn(t, { dur: 1.25, gain: 0.06, a: 1.0, wave: 'sawtooth', f0: 45, f1: 650, lp: 2000 });
     A.nz(t, { dur: 1.2, gain: 0.12, a: 0.9, type: 'bandpass', f0: 400, f1: 4000, q: 2 });
-    if (A.duckMusic) A.duckMusic(0.35, 4);
+    if (A.duckMusic) A.duckMusic(0.6, 1.5);
   },
   mega(A, t) {
     for (const d of [-9, 9]) A.tn(t, { dur: 2.4, gain: 0.12, a: 0.02, wave: 'sawtooth', f0: 55, f1: 50, lp: 900, detune: d, verb: 0.4 });
@@ -89,6 +89,33 @@ const SND = {
     A.nz(t, { dur: 2.0, gain: 0.12, a: 0.3, type: 'highpass', f0: 2000, f1: 5000 });
     boom(A, t, 0.9);
   },
+  // 第7弾
+  kick(A, t) { A.nz(t - 0.05, { dur: 0.35, gain: 0.2, a: 0.1, type: 'bandpass', f0: 300, f1: 1400, q: 1 }); boom(A, t, 1.1); },
+  smash(A, t) { boom(A, t, 1.5); A.nz(t + 0.08, { dur: 1.8, gain: 0.2, type: 'lowpass', f0: 600, f1: 60, verb: 0.6 }); },
+  march(A, t) {
+    servo(A, t, 120, 380, 0.6, 0.09);
+    A.tn(t + 0.1, { dur: 0.9, gain: 0.09, a: 0.05, wave: 'sawtooth', f0: 110, f1: 165, lp: 1400, verb: 0.4 });
+    A.nz(t + 0.1, { dur: 1.2, gain: 0.18, a: 0.2, type: 'bandpass', f0: 250, f1: 900, q: 0.8 });
+  },
+  rageLook(A, t) {
+    // 目が 赤く光る: 低い うなり + きしむ音
+    A.tn(t, { dur: 1.0, gain: 0.08, a: 0.3, wave: 'sawtooth', f0: 55, f1: 48, lp: 500 });
+    A.tn(t + 0.2, { dur: 0.7, gain: 0.06, f0: 1900, f1: 900, verb: 0.5 });
+    servo(A, t + 0.1, 90, 140, 0.6, 0.05);
+  },
+  rage(A, t) {
+    // ほえる: 金属の 咆哮(のこぎり波を 重ねて 下げる)
+    for (const d of [-14, 0, 13]) A.tn(t, { dur: 1.3, gain: 0.1, a: 0.03, wave: 'sawtooth', f0: 210, f1: 70, lp: 2200, detune: d, verb: 0.6 });
+    A.tn(t, { dur: 1.3, gain: 0.08, a: 0.03, wave: 'square', f0: 105, f1: 40, lp: 900 });
+    A.nz(t, { dur: 1.4, gain: 0.26, a: 0.02, type: 'bandpass', f0: 900, f1: 300, q: 0.9, verb: 0.6 });
+    boom(A, t, 0.8);
+    if (A.duckMusic) A.duckMusic(0.6, 1.5);
+  },
+  rageSpin(A, t) {
+    for (let i = 0; i < 5; i++) A.nz(t + i * 0.5, { dur: 0.45, gain: 0.16, a: 0.1, type: 'bandpass', f0: 400, f1: 1500, q: 1.1 });
+    A.tn(t, { dur: 2.6, gain: 0.08, a: 0.05, wave: 'sawtooth', f0: 140, f1: 110, lp: 1500 });
+  },
+  rageEnd(A, t) { servo(A, t, 220, 160, 0.5, 0.06); A.tn(t + 0.2, { dur: 0.5, gain: 0.05, f0: 900, f1: 1300, verb: 0.4 }); },
   crush(A, t, o) {
     const k = Math.min(1, 0.4 + ((o && o.n) || 1) * 0.15);
     A.nz(t, { dur: 1.2, gain: 0.26 * k, a: 0.02, type: 'lowpass', f0: 420, f1: 60, verb: 0.4 });
@@ -102,7 +129,7 @@ export const MechaAudio = {
     Events.on('mechaAct', (a) => {
       if (!a) return;
       const k = a.act;
-      if (k === 'rifleStart' || k === 'saberStart' || k === 'missileStart' || k === 'punchStart') this.play('servo');
+      if (k === 'rifleStart' || k === 'saberStart' || k === 'missileStart' || k === 'punchStart' || k === 'smashStart' || k === 'kickStart') this.play('servo');
       else if (SND[k]) this.play(k, a);
     });
     Events.on('mechaCrush', (c) => this.play('crush', c));

@@ -81,6 +81,17 @@
   - イベント: `kaijuOmen {sec}` `kaijuStep {x,z,d,e,heavy}`(足音)`bossAct {type:'kaiju', act}`(roar howl breath breathFire tail tailSwing stomp stompLand bite claw rain nova death)`districtEnter {id:'western', name, theme}`
   - 確認: `tools/steps.py`(JS → 待つ → 写真 を 順番に)。大怪獣を すぐ出す: `__game.Director.kaijuOmen(3)` / `(()=>{const D=__game.Director,P=__game.Player.pos,p=D._kaijuPoint(P.x,P.z); D.spawnBoss('kaiju',p.x,p.z);})()`
 
+### 第7弾(2026-12-02 ノブさんの依頼)
+「ロボをもっと歩かせて・動作を足して・ガンガン町をこわす。正しいのか悪いのか分からない感じに。ボスが出たらそこへ攻めに行く / 音楽をリニューアル、町が変わったら曲が変わる、ボス・ロボの時も違う曲 / 音楽がたまに消える」
+- ロボ(mecha.js): 技に kick(けり)smash(両手のたたきつけ)march(突進)rage(暴走: 体のすじが赤 `Mecha.red`・主人公を見る→回ってビーム。1 回の召喚で 1 回)。
+  `LEASH` 150 / ボスを追うとき `LEASH_BOSS` 210。ボスが出たら 近づいている途中の技をやめて ボスへ(`_findBoss`)。歩くと前の建物を つぶす。
+  被害の数 `Mecha.bld`(棟)`Mecha.yen`(億円・じょうだん)`Mecha.kills`。イベント `mechaAct` に 'say' {text, red, big}(画面のひとこと)'rageStart' 'rage' 'rageSpin' 'rageEnd' 'kick' 'smash' 'march'
+- 音楽(audio-music.js・audio-songs.js・audio-kit.js): 曲は 1 ループを OfflineAudioContext で前もって作り(24000Hz・2ch = いつもの音 + 盛り上がりの音)ループで流す → 絵が重くても 途切れない。
+  地区ごと 8 曲(rock neon east western wild harbor dark circus)+ boss kaiju mecha victory。優先は ロボ > 大怪獣 > ボス > 地区。地区は 3 秒いてから 2 秒で切りかえ。
+  持つのは 5 曲・18MB まで。使えない端末は 前の方式(audio-bgm.js)。確認: `__game.Audio.musicInfo()`(song state log mb …)
+- 音楽を下げる(duckMusic): いちばん下げても 0.6・長くても 1.5 秒・短いものは 1 秒に 1 回。BGM 0.46 / 効果音 0.6。iPhone の音が止まったら さわった時に起こし直す(3 回だめなら作り直す)
+- 確認の道具: 音楽の切りかえは 画面なしの Chrome では最初のタッチがないので鳴らない。`--autoplay-policy=no-user-gesture-required` で起動して `Audio.unlock(); Audio._state='play'` などで試す
+
 ## 公開のしかた
 - `main` が GitHub Pages で公開中(https://roguepink.github.io/sokai/)。**`main` に入れる = 公開**。大きな更新は別の枝(例 `round2`)でまとめて、ノブさんに見せて OK をもらってから `main` へ
 

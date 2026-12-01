@@ -7,6 +7,10 @@
 //   4〜25.5  自動で戦う(主人公は そのまま 操作できる)。大怪獣 > ボス > ゾンビの多い所 > 大きな建物 の順に ねらう
 //            技: ビームライフル(地面をなめる 太い光線)/ ビームサーベル(なぎはらい。ビルも切れる)/ 肩のミサイルの雨 / ふみつぶし / パンチ(ボスに)
 //            歩くだけで 足の下は つぶれる(ゾンビも 建物も)
+//   第7弾: もっと 歩きまわって 町を こわす。けり(kick)/ 両手の たたきつけ(smash)/ 町の中を 突進(march)/
+//            暴走(rage: 目が赤くなり 主人公を じっと見て → ぐるぐる回って ビームを まき散らす。味方か 敵か わからない)
+//            ボスが 出たら すぐ そちらへ 向かい、ボスの まわりで 戦う(LEASH_BOSS まで はなれてよい)
+//            画面に 被害の数(こわした建物・被害額)と ひとこと(mechaSay)
 //   25.5〜29.5 必殺: 胸の 大出力ビーム(場面カット)。当たった ボスは 大怪獣でも 倒れる
 //   29.5〜32  空へ 飛び去る
 // ゲージ: 倒した数・コンボで たまる(ふつうに遊んで 2〜3 分に 1 回)。大怪獣の予告で 満タン。始めは 1 回分 たまっている
@@ -41,11 +45,15 @@ const T_LAND = 1.9, T_FIGHT = 4.4, T_FINALE = 25.5, T_DEPART = 29.5, T_END = 32;
 // ゲージの たまり方: ふつうに遊ぶと 1 分で 700〜900 体 倒すので、倒した数だけなら 約 3 分。連続の節目・ボスで 2〜2.5 分に 1 回
 const KILL_GAIN = 1 / 2400, BOSS_GAIN = 0.1, COMBO_GAIN = 0.015;
 const KAIJU_K = 0.35;                  // 大怪獣への ダメージの割合(ふつうのボスに 比べて)
-const LEASH = 115;                     // 主人公から はなれる いちばん遠く(m)
+const LEASH = 150;                     // 主人公から はなれる いちばん遠く(m)
+const LEASH_BOSS = 210;                // ボスを 追うときは ここまで
 const STRIDE = 34;                     // 1 歩(m)
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 const _hits = [], _tmp = [];
+const _cyan = new THREE.Color(0x60eeff), _red = new THREE.Color(0xff2414);
+// ひとこと(こわした建物の数で)
+const SAY = [[15, '町が… こわれていく…'], [45, 'ちょっと… やりすぎでは?'], [90, '被害、拡大中…!'], [150, 'これは 正義か、災厄か…']];
 
 // 姿勢の 数字(なめらかに 追いかける)
 const CH = ['hipsY', 'waistX', 'waistY', 'chestX', 'chestY', 'chestZ', 'headX', 'headY',
@@ -63,6 +71,7 @@ export const Mecha = {
   att: null, force: null, target: null, decideT: 0, lastAtt: '', cyc: 0,
   land: { x: 0, z: 0 },
   _stamp: 0, _stepSide: 0, _crushT: 0, _player: null,
+  red: 0, kills: 0, bld: 0, yen: 0, _c0: 0, _cLast: 0, _sayI: 0, _rageAt: 99, _rageN: 0, _bossT: 0, _walkCrushT: 0,
 
   init(scene) {
     const m = this.m = buildMecha();
@@ -79,6 +88,8 @@ export const Mecha = {
       if (this.on || !Score.active || !k || k.cause === 'mecha') return;
       this.charge(k.boss ? BOSS_GAIN : KILL_GAIN);
     });
+    Events.on('kill', (k) => { if (this.on && k && k.cause === 'mecha') this.kills++; });
+    Events.on('bossSpawn', (b) => { if (this.on && this.att && !this.att.tgt.boss && this.att.kind !== 'rage') { this.att = null; this.decideT = 0; } });
     Events.on('milestone', (mm) => { if (!this.on && Score.active && mm && mm.kind === 'combo') this.charge(COMBO_GAIN); });
     Events.on('kaijuOmen', () => { if (!this.on) this.charge(1); });
     Events.on('bossSpawn', (b) => { if (!this.on && b && b.e && b.e.type === 'kaiju') this.charge(1); });
@@ -109,6 +120,8 @@ export const Mecha = {
     if (!pl) return false;
     this.on = true; this.T = 0; this.gauge = 0; this.uses++;
     this.att = null; this.decideT = 0; this.lastAtt = ''; this.cyc = 0;
+    this.red = 0; this.kills = 0; this.bld = 0; this.yen = 0; this._c0 = this._cLast = World.crushCount || 0; this._sayI = 0;
+    this._rageAt = 9 + rnd() * 6; this._rageN = 0; this._bossT = 0;
     // 降りる場所: 見下ろし = 画面の上(北)/ 肩越し・一人称 = 見ている向きの 右前
     const px = pl.pos.x, pz = pl.pos.z;
     let lx, lz;
@@ -132,7 +145,8 @@ export const Mecha = {
   _stop(silent) {
     if (!this.m) return;
     const was = this.on;
-    this.on = false; this.T = 0; this.att = null;
+    this.on = false; this.T = 0; this.att = null; this.red = 0; this._redOn = false;
+    if (this.m.glow) this.m.glow.emissive.copy(_cyan);
     this.m.root.visible = false;
     MechaFX.reset();
     MechaCam.stop();
@@ -158,6 +172,7 @@ export const Mecha = {
     if (Input.consumeSummon && Input.consumeSummon() && this.ready && Score.active) this.summon();
     if (!this.on) return;
     this.T += dt;
+    this._count();
     MechaCam.tick(dt);
     const T = this.T;
     const W = this.W;
@@ -228,35 +243,48 @@ export const Mecha = {
     const W = this.W;
     W.wing = 0.6;
     const px = pl.pos.x, pz = pl.pos.z;
+    // ボスが 出たら すぐ そちらへ(0.5 秒ごとに 見る。近づいている途中の ふつうの技は やめる)
+    if ((this._bossT -= dt) <= 0) {
+      this._bossT = 0.5;
+      const A0 = this.att;
+      if (A0 && !A0.tgt.boss && A0.kind !== 'rage' && (A0.phase === 'go' || A0.kind === 'march') && this._findBoss(px, pz)) { this.att = null; this.decideT = 0; }
+    }
     // 技が おわったら 次を 決める
     if (!this.att) {
-      if ((this.decideT -= dt) <= 0) this._decide(pl);
+      if ((this.decideT -= dt) <= 0) {
+        // 暴走(1 回の 召喚で 1 回。ボスが いないとき)
+        if (T > this._rageAt && this._rageN < 1 && !this._findBoss(px, pz) && T < T_FINALE - 6) this._startRage();
+        else this._decide(pl);
+      }
     }
     const A = this.att;
-    let wx, wz, spd = 30;
+    let wx, wz, spd = 38;
     if (A) {
       this._track(A);
       if (A.phase === 'go') {
-        // 近づく(リーチに入ったら 技を 始める。2.6 秒で あきらめて その場で)
+        // 近づく(リーチに入ったら 技を 始める。ボスなら 4 秒まで 追う)
         const dx = A.tx - this.x, dz = A.tz - this.z, d = hypot(dx, dz) || 1;
         A.goT += dt;
         const r = A.reach;
-        if ((d >= r[0] && d <= r[1]) || A.goT > (r[1] > 900 ? 1.3 : 2.6)) { A.phase = 'do'; A.t = 0; this._act(A.kind + 'Start', A.tx, A.tz); }
+        if ((d >= r[0] && d <= r[1]) || A.goT > (r[1] > 900 ? 1.3 : A.tgt.boss ? 4 : 2.6)) { A.phase = 'do'; A.t = 0; this._act(A.kind + 'Start', A.tx, A.tz); }
         const want = d > r[1] ? (d - (r[0] + r[1]) / 2) : d < r[0] ? -(r[0] - d) : 0;
         wx = this.x + dx / d * want; wz = this.z + dz / d * want;
         this.faceWant = atan2(dx, -dz);
+        spd = A.tgt.boss ? 48 : 40;
       }
       if (A.phase === 'do') {
         A.t += dt;
-        wx = this.x; wz = this.z; spd = A.move ? 30 : 0;
+        wx = this.x; wz = this.z; spd = 0;
         const fin = this['_' + A.kind](A, dt, W);
-        if (fin) { this.att = null; this.decideT = 0.15 + rnd() * 0.25; }
+        if (A.wx !== undefined) { wx = A.wx; wz = A.wz; spd = A.spd || 30; }
+        if (fin) { this.att = null; this.decideT = 0.1 + rnd() * 0.2; }
       }
     }
     if (wx === undefined) { const p = this._home(pl); wx = p.x; wz = p.z; if (!A) this.faceWant = atan2(wx - this.x || 0.001, -(wz - this.z)); }
-    // 主人公から はなれすぎない・近すぎない
+    // 主人公から はなれすぎない・近すぎない(ボスを 追うときは 遠くまで)
+    const lim = A && A.tgt.boss ? LEASH_BOSS : LEASH;
     let ox = wx - px, oz = wz - pz, od = hypot(ox, oz) || 1;
-    if (od > LEASH) { wx = px + ox / od * LEASH; wz = pz + oz / od * LEASH; }
+    if (od > lim) { wx = px + ox / od * lim; wz = pz + oz / od * lim; }
     const minD = Engine.viewMode === 'top' ? 30 : 46;
     if (od < minD) { wx = px + ox / od * minD; wz = pz + oz / od * minD; }
     if (Engine.viewMode === 'top') {
@@ -265,15 +293,22 @@ export const Mecha = {
       if (abs(wx - px) < 42) wx = px + sd * 42;
     }
     this._walk(dt, wx, wz, spd);
+    // 歩きながら: きょろきょろ・うでを 大きく ふる・体の前の 建物を なぎたおす
+    if (this.walkK > 0.2 && (!A || A.phase === 'go' || A.kind === 'march')) {
+      W.headY += 0.3 * sin(T * 0.9) * this.walkK;
+      W.aRx += sin(this.phase) * 0.25 * this.walkK; W.aLz -= 0.12 * this.walkK; W.aRz += 0.12 * this.walkK;
+      if ((this._walkCrushT -= dt) <= 0) {
+        this._walkCrushT = 0.3;
+        const fx = sin(this.face), fz = -cos(this.face);
+        World.crush && World.crush(this.x + fx * 14, this.z + fz * 14, 15);
+      }
+    }
     // ふれた ゾンビは 消し飛ぶ(体の下)
-    if ((this._crushT -= dt) <= 0) { this._crushT = 0.12; this._hitArea(this.x, this.z, 16, 0.002, 30); }
+    if ((this._crushT -= dt) <= 0) { this._crushT = 0.12; this._hitArea(this.x, this.z, 18, 0.002, 30); }
   },
 
-  // 次の ねらい と 技
-  _decide(pl) {
-    const px = pl.pos.x, pz = pl.pos.z;
-    let tgt = null;
-    // 1) 大怪獣・ボス
+  // 近くの ボス(大怪獣を 優先)
+  _findBoss(px, pz) {
     let best = null, bs = -1;
     for (const e of Zombies.list) {
       if (!e.alive || !e.boss || e.part || e.state === 'dead') continue;
@@ -281,8 +316,34 @@ export const Mecha = {
       const s = (e.type === 'kaiju' ? 1000 : 100) - d;
       if (s > bs) { bs = s; best = e; }
     }
+    return best;
+  },
+
+  // 被害を 数える・ひとこと
+  _count() {
+    const c = World.crushCount || 0;
+    if (c > this._cLast) {
+      const n = c - this._cLast; this._cLast = c;
+      this.bld += n;
+      for (let i = 0; i < n; i++) this.yen += 3 + Math.floor(rnd() * 13);     // 1 棟 3〜15 億円(じょうだん)
+      const sy = SAY[this._sayI];
+      if (sy && this.bld >= sy[0] && !(this.att && this.att.kind === 'rage')) { this._sayI++; this._act('say', this.x, this.z, { text: sy[1] }); }
+    }
+  },
+
+  // 次の ねらい と 技
+  _decide(pl) {
+    const px = pl.pos.x, pz = pl.pos.z;
+    let tgt = null;
+    // 1) 大怪獣・ボス
+    const best = this._findBoss(px, pz);
     if (best) tgt = { e: best, x: best.x, z: best.z, y: best.type === 'kaiju' ? 45 : max(4, (best.size || best.def.size || 8) * 0.5), boss: true, kaiju: best.type === 'kaiju' };
-    // 2) ゾンビの多い所(撃っている向きを 少し 優先)
+    // 2) 半分くらいは 町(大きな建物)を こわしに行く
+    if (!tgt && rnd() < 0.5) {
+      const b = this._bigBox(px, pz, 130);
+      if (b) tgt = { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2, y: 0, bld: true };
+    }
+    // 3) ゾンビの多い所(撃っている向きを 少し 優先)
     if (!tgt) {
       const L = Zombies.list, n = L.length;
       let bc = 0, bx = 0, bz = 0;
@@ -308,20 +369,28 @@ export const Mecha = {
     // 技
     let kind;
     if (this.force) { kind = this.force; this.force = null; this._forced = true; }
-    else if (tgt.kaiju) kind = ['punch', 'saber', 'rifle', 'missile', 'stomp', 'punch', 'rifle', 'saber'][this.cyc++ % 8];
-    else if (tgt.boss) kind = this._pick(['stomp', 'saber', 'punch', 'rifle', 'missile']);
-    else if (tgt.bld) kind = this._pick(['saber', 'rifle', 'stomp', 'rifle']);
-    else kind = this._pick(['rifle', 'saber', 'missile', 'stomp', 'rifle', 'saber', 'missile']);
-    const REACH = { rifle: [105, 9999], saber: [34, 52], missile: [0, 9999], stomp: [22, 30], punch: [38, 52] };
+    else if (tgt.kaiju) kind = ['punch', 'saber', 'kick', 'rifle', 'smash', 'missile', 'stomp', 'punch', 'rifle', 'saber'][this.cyc++ % 10];
+    else if (tgt.boss) kind = this._pick(['stomp', 'saber', 'punch', 'kick', 'smash', 'rifle', 'missile']);
+    else if (tgt.bld) kind = this._pick(['kick', 'smash', 'saber', 'march', 'rifle', 'kick', 'march']);
+    else kind = this._pick(['rifle', 'saber', 'missile', 'stomp', 'smash', 'kick', 'march', 'rifle', 'missile']);
+    const REACH = { rifle: [105, 9999], saber: [34, 52], missile: [0, 9999], stomp: [22, 30], punch: [38, 52], kick: [24, 36], smash: [30, 46], march: [0, 9999] };
     const att = { kind, tgt, tx: tgt.x, tz: tgt.z, ty: tgt.y || 0, reach: REACH[kind], phase: 'go', goT: 0, t: 0, done: {} };
     // 主人公から 遠すぎて 近づけない → 遠くから とどく技に
     if (att.reach[1] < 900 && hypot(tgt.x - px, tgt.z - pz) > LEASH + att.reach[1]) { att.kind = rnd() < 0.5 ? 'rifle' : 'missile'; att.reach = REACH[att.kind]; }
     // 主人公の すぐ近く(見下ろしでは 南がわも)の ゾンビには 近づく技を 使わない(カメラの前を ふさぐ・主人公を ふむ)→ 遠くから
     const close = Engine.viewMode === 'top' ? tgt.z > pz - 35 : hypot(tgt.x - px, tgt.z - pz) < 45;
-    if (!tgt.boss && close && att.reach[1] < 900 && !this._forced) { att.kind = rnd() < 0.5 ? 'rifle' : 'missile'; att.reach = REACH[att.kind]; }
+    // 見下ろしで ボスが 主人公より 南 → 近づけないので 遠くから
+    if (tgt.boss && Engine.viewMode === 'top' && tgt.z > pz - 30 && att.reach[1] < 900 && !this._forced) { att.kind = rnd() < 0.5 ? 'rifle' : 'missile'; att.reach = REACH[att.kind]; }
+    if (!tgt.boss && close && att.reach[1] < 900 && !this._forced) {
+      // 近くの ゾンビには 近づかず、かわりに 奥の 建物を こわしに行く(なければ 突進か 遠くから)
+      const b = rnd() < 0.7 && this._bigBox(px, pz, 130);
+      if (b) { const t2 = { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2, y: 0, bld: true }; att.tgt = t2; att.tx = t2.x; att.tz = t2.z; att.ty = 0; }
+      else { att.kind = this._pick(['march', 'rifle', 'missile', 'march']); att.reach = REACH[att.kind]; }
+    }
     this._forced = false;
     // ミサイルは 主人公の まわりの ゾンビにも 降らせる(見下ろしでも 雨が見える)
     if (att.kind === 'missile' && !tgt.boss) att.near = rnd() < 0.6;
+    if ((att.kind === 'rifle' || att.kind === 'missile') && rnd() < 0.55) att.strafe = rnd() < 0.5 ? 1 : -1;      // 横へ 歩きながら 撃つ
     this.att = att; this.lastAtt = att.kind;
     // 確認用: すぐに 技を 始める(ちょうどよい 距離へ 移す)
     if (this.now) {
@@ -346,11 +415,14 @@ export const Mecha = {
     if (!World.grid || !World._cell) return null;
     const c0 = World._cell(px - r, pz - r), c1 = World._cell(px + r, pz + r);
     let best = null, bh = 9;
+    const top = Engine.viewMode === 'top';
     for (let gz = c0.z; gz <= c1.z; gz += 2) for (let gx = c0.x; gx <= c1.x; gx += 2) {
       const cell = World.grid[gz * World.gw + gx];
       for (let k = 0; k < cell.length; k++) {
         const b = World.boxes[cell[k]];
         if (b.dead || b.h < 8 || (b.maxX - b.minX) * (b.maxZ - b.minZ) < 60) continue;
+        if (top && (b.minZ + b.maxZ) / 2 > pz - 45) continue;          // 見下ろし: 主人公より 北の 建物だけ
+        if (hypot((b.minX + b.maxX) / 2 - px, (b.minZ + b.maxZ) / 2 - pz) < 40) continue;
         const h = b.h + rnd() * 6;
         if (h > bh) { bh = h; best = b; }
       }
@@ -419,6 +491,7 @@ export const Mecha = {
   // ビームライフル: 右うでを ねらいへ → 地面を なめる 太い光線(横に はらう)
   _rifle(A, dt, W) {
     const t = A.t, D = 2.4;
+    this._strafe(A);
     const tx = A.tx, tz = A.tz;
     const vx = tx - this.x, vz = tz - this.z, dist = hypot(vx, vz) || 1;
     // はらう向き(ねらいの 横)
@@ -504,6 +577,7 @@ export const Mecha = {
   // ミサイルの雨: 肩の箱から 24 発
   _missile(A, dt, W) {
     const t = A.t, D = 2.5;
+    this._strafe(A);
     this.faceWant = atan2(A.tx - this.x, -(A.tz - this.z));
     const p = ease(seg(t, 0, 0.3)) * (1 - ease(seg(t, 1.9, D)));
     W.aLz = -0.25 - 0.4 * p; W.aRz = 0.3 + 0.35 * p; W.chestX = 0.12 * p; W.headX = 0.15 * p; W.aLx = 0.25; W.wing = 1.2 * p + 0.6;
@@ -605,6 +679,187 @@ export const Mecha = {
     return t >= D;
   },
 
+  // 横へ 歩きながら 撃つ(ねらいの 横方向へ)
+  _strafe(A) {
+    if (!A.strafe) return;
+    const vx = A.tx - this.x, vz = A.tz - this.z, d = hypot(vx, vz) || 1;
+    A.wx = this.x - vz / d * 40 * A.strafe; A.wz = this.z + vx / d * 40 * A.strafe; A.spd = 18;
+  },
+
+  // ---------- 第7弾の 技 ----------
+  // けり: 右足を うしろへ 引いて → 前へ 大きく けり上げる。前の 建物が 吹っとぶ
+  _kick(A, dt, W) {
+    const t = A.t, D = 1.7;
+    if (t < 0.45) this.faceWant = atan2(A.tx - this.x, -(A.tz - this.z));
+    const wind = ease(seg(t, 0, 0.45)), kick = ease(seg(t, 0.5, 0.68)), back = ease(seg(t, 1.0, D));
+    const k1 = wind * (1 - kick), k2 = kick * (1 - back);
+    W.tRx = -0.55 * k1 + 1.35 * k2; W.sRx = -1.25 * k1 - 0.1 * k2 - 0.12 * (1 - k1 - k2); W.fRx = 0.4 * k2;
+    W.tLx = 0.15 * k1 - 0.2 * k2; W.sLx = -0.35 * k1 - 0.25 * k2;
+    W.waistX = 0.1 * k1 + 0.25 * k2; W.chestX = 0.08 * k2; W.chestY = -0.25 * k1 + 0.3 * k2;
+    W.aLz = -0.4 - 0.5 * k2; W.aRz = 0.4 + 0.5 * k2; W.aLx = 0.5 * k1 - 0.3 * k2; W.aRx = -0.3 * k1 + 0.6 * k2;
+    W.legFlame = 0.8 * k2;
+    this.rate = t > 0.48 && t < 0.72 ? 24 : 10;
+    if (t > 0.05 && !A.done.w) { A.done.w = true; this._act('stompLift'); }
+    if (t > 0.5 && t < 0.7) { const f = 40 * dt; this.x += sin(this.face) * f; this.z += -cos(this.face) * f; }
+    if (t > 0.64 && !A.done.hit) {
+      A.done.hit = true;
+      this.m.root.updateMatrixWorld(true);
+      this.m.j.footR.getWorldPosition(_v);
+      const fx = sin(this.face), fz = -cos(this.face);
+      Engine.shake(1.6); Engine.hitStop(0.06);
+      for (let i = 0; i < 5; i++) {
+        const d = 8 + i * 13, x = this.x + fx * d, z = this.z + fz * d;
+        World.crush && World.crush(x, z, 15 + i * 2);
+        if (FX.debris) FX.debris(x, 6, z, 10, 26 + i * 4, 0x6a5e52, 1.4, 2.2);
+        if (i % 2 === 0) FX.explosion(x + (rnd() - 0.5) * 10, z + (rnd() - 0.5) * 10, 9 + rnd() * 4);
+        this._hitArea(x, z, 20, 0, 90);
+      }
+      for (let i = 0; i < 8; i++) FX.smoke(this.x + fx * 30, 4, this.z + fz * 30, 10, 2.2, 0x9a8f80, fx * 40 + (rnd() - 0.5) * 30, 4 + rnd() * 6, fz * 40 + (rnd() - 0.5) * 30, 0.7);
+      if (A.tgt.boss && A.tgt.e && hypot(A.tgt.e.x - this.x, A.tgt.e.z - this.z) < 80) { this._hitBoss(A.tgt.e, 0.45, this.x, this.z); FX.explosion(A.tgt.e.x, A.tgt.e.z, 16); }
+      this._act('kick', this.x + fx * 30, this.z + fz * 30);
+    }
+    return t >= D;
+  },
+
+  // 両手の たたきつけ: 両うでを 頭の上へ → 前の 地面へ ドーン
+  _smash(A, dt, W) {
+    const t = A.t, D = 2.1;
+    if (t < 0.7) this.faceWant = atan2(A.tx - this.x, -(A.tz - this.z));
+    const up = ease(seg(t, 0, 0.65)), slam = ease(seg(t, 0.72, 0.86)), back = ease(seg(t, 1.35, D));
+    const u = up * (1 - slam), s2 = slam * (1 - back);
+    W.aLx = 2.7 * u + 1.05 * s2 + BASE.aLx * (1 - u - s2); W.aRx = 2.7 * u + 1.05 * s2 + BASE.aRx * (1 - u - s2);
+    W.eL = 0.3 * u + 0.2 * s2 + BASE.eL * (1 - u - s2); W.eR = 0.3 * u + 0.2 * s2 + BASE.eR * (1 - u - s2);
+    W.aLz = -0.25; W.aRz = 0.25; W.aLy = 0.3 * (u + s2); W.aRy = -0.3 * (u + s2);
+    W.chestX = 0.18 * u - 0.3 * s2; W.waistX = -0.55 * s2; W.headX = 0.25 * u - 0.3 * s2;
+    W.tLx = 0.55 * s2; W.sLx = -0.9 * s2; W.tRx = 0.45 * s2; W.sRx = -0.8 * s2; W.tLz = -0.16; W.tRz = 0.16;
+    W.wing = 0.6 + 0.9 * u; W.glow = 1 + 1.5 * u;
+    this.rate = t > 0.7 && t < 0.9 ? 24 : 9;
+    if (t > 0.05 && !A.done.w) { A.done.w = true; this._act('punchWind'); }
+    if (t > 0.86 && !A.done.hit) {
+      A.done.hit = true;
+      this.m.root.updateMatrixWorld(true);
+      this.m.j.handL.getWorldPosition(_a); this.m.j.handR.getWorldPosition(_b);
+      const fx = sin(this.face), fz = -cos(this.face);
+      const x = (_a.x + _b.x) / 2 + fx * 6, z = (_a.z + _b.z) / 2 + fz * 6;
+      Engine.shake(2); Engine.hitStop(0.09); if (Engine.bloomKick) Engine.bloomKick(0.4, 0.4);
+      MechaFX.shock(x, z, 120, 0.8, 0xffe0b0);
+      if (FX.ring) { FX.ring(x, z, 3, 110, 0.8, 0xffe0b0, 4, 3); FX.ring(x, z, 2, 70, 1.3, 0x9a8f80, 12, 1, 0, 0.5); }
+      FX.explosion(x, z, 22);
+      for (let i = 0; i < 6; i++) { const a = rnd() * PI * 2, d = 20 + rnd() * 20; FX.explosion(x + cos(a) * d, z + sin(a) * d, 10); }
+      if (FX.debris) FX.debris(x, 4, z, 24, 40, 0x6a5e52, 1.6, 2.4);
+      for (let i = 0; i < 10; i++) { const a = rnd() * PI * 2, sp = 25 + rnd() * 35; FX.smoke(x, 2, z, 12, 2.6, 0x9a8f80, cos(a) * sp, 3, sin(a) * sp, 0.7); }
+      if (FX.decal) FX.decal(x, z, 50, 'scorch', 70);
+      World.crush && World.crush(x, z, 42);
+      this._hitArea(x, z, 58, 0.5, 80);
+      this._act('smash', x, z);
+    }
+    return t >= D;
+  },
+
+  // 突進: 町の中を まっすぐ 走りぬける(サーベルを 左右に ふりながら)。通った所は ぜんぶ つぶれる
+  _march(A, dt, W) {
+    const t = A.t, D = 3.4;
+    if (!A.dir) {
+      let dx = A.tx - this.x, dz = A.tz - this.z;
+      const pl = this._player;
+      if (Engine.viewMode === 'top' && pl) { dx = (this.x >= pl.pos.x ? -1 : 1) * 1; dz = -0.35; }     // 見下ろし: 画面の 横へ
+      const d = hypot(dx, dz) || 1; A.dir = [dx / d, dz / d];
+      this._act('march');
+    }
+    const [dx, dz] = A.dir;
+    const run = seg(t, 0.2, 0.5) * (1 - seg(t, 3.0, D));
+    A.wx = this.x + dx * 60; A.wz = this.z + dz * 60; A.spd = 56 * run + 1;
+    this.faceWant = atan2(dx, -dz);
+    // 上体を 前へ・サーベルを 左右に
+    const sw = sin(t * 5.5);
+    W.saber = ease(seg(t, 0, 0.3)) * (1 - ease(seg(t, 3.0, D)));
+    W.waistX = -0.3 * run; W.chestX = -0.1 * run; W.chestY = sw * 0.5 * run; W.headY = -sw * 0.2;
+    W.aLx = 0.9 + 0.3 * sw; W.aLz = -0.4 + 0.3 * sw; W.eL = 0.3; W.wing = 1.3; W.flame = 0.8 * run; W.legFlame = 0.4 * run;
+    this.rate = 12;
+    if ((A.cT = (A.cT || 0) - dt) <= 0 && run > 0.3) {
+      A.cT = 0.16;
+      const ox = this.x + dx * 18, oz = this.z + dz * 18;
+      World.crush && World.crush(ox, oz, 22);
+      this._hitArea(ox, oz, 28, 0.03, 70);
+      this.m.root.updateMatrixWorld(true);
+      this.m.j.saberTip.getWorldPosition(_b);
+      if (_b.y < 70) { World.crush && World.crush(_b.x, _b.z, 13); this._hitArea(_b.x, _b.z, 16, 0, 40); if (FX.glow) FX.glow(_b.x, max(2, _b.y), _b.z, 16, 0x9ff0ff, 2.2); }
+      if (FX.debris && rnd() < 0.6) FX.debris(ox, 4, oz, 6, 22, 0x6a5e52, 1.2, 1.8);
+      if (rnd() < 0.35) FX.explosion(ox + (rnd() - 0.5) * 20, oz + (rnd() - 0.5) * 20, 8 + rnd() * 5);
+    }
+    if (t > 0.8 && !A.done.sw && sw > 0.95) { A.done.sw = true; this._act('saber'); }
+    if (t > 2.0 && A.done.sw && !A.done.sw2 && sw < -0.95) { A.done.sw2 = true; this._act('saber'); }
+    return t >= D;
+  },
+
+  // 暴走: 目(体の すじ)が 赤くなる → 主人公を じっと見る → ほえる → ぐるぐる回って ビームを まき散らす → 元に もどる
+  _startRage() {
+    this._rageN++;
+    this.att = { kind: 'rage', tgt: { x: this.x, z: this.z, y: 0 }, tx: this.x, tz: this.z, ty: 0, reach: [0, 9999], phase: 'do', goT: 0, t: 0, done: {} };
+    this.lastAtt = 'rage';
+    this._act('rageStart');
+  },
+  _rage(A, dt, W) {
+    const t = A.t, D = 5.0, pl = this._player;
+    const px = pl ? pl.pos.x : this.x, pz = pl ? pl.pos.z : this.z;
+    this.red = t < 4.3 ? min(1, t / 0.6) : max(0, 1 - (t - 4.3) / 0.6);
+    if (t < 1.1) {
+      // じっと見る(首を かしげて 見下ろす)
+      this.faceWant = atan2(px - this.x, -(pz - this.z));
+      const k = ease(seg(t, 0, 0.5));
+      W.headX = -0.45 * k; W.headY = 0.12 * k; W.chestX = -0.1 * k; W.aLz = -0.25; W.aRz = 0.25; W.eR = 0.9;
+      W.glow = 1 + 2 * k;
+      if (t > 0.15 && !A.done.look) { A.done.look = true; this._act('say', this.x, this.z, { text: '…こっちを 見ている…?', red: true }); this._act('rageLook'); }
+    } else if (t < 1.6) {
+      // ほえる(うでを 広げて 胸を そらす)
+      const k = ease(seg(t, 1.1, 1.3));
+      W.aLz = -1.2 * k; W.aRz = 1.2 * k; W.aLx = -0.3 * k; W.aRx = -0.3 * k; W.eL = 0.2; W.eR = 0.2;
+      W.chestX = 0.35 * k; W.headX = 0.35 * k; W.wing = 1.8; W.glow = 3.2; W.flame = 1.2;
+      this.rate = 14;
+      if (!A.done.roar) {
+        A.done.roar = true; Engine.shake(1.6); if (Engine.bloomKick) Engine.bloomKick(0.5, 0.6);
+        MechaFX.shock(this.x, this.z, 110, 0.7, 0xff6040);
+        if (FX.ring) FX.ring(this.x, this.z, 4, 120, 0.8, 0xff5030, 4, 3);
+        this._act('rage'); this._act('say', this.x, this.z, { text: '⚠ 機神 暴走!? ⚠', red: true, big: true });
+      }
+    } else if (t < 4.3) {
+      // ぐるぐる回って まき散らす(サーベルと ビーム)
+      const sp = 2.6 * ease(seg(t, 1.6, 2.0)) * (1 - ease(seg(t, 3.9, 4.3)));
+      this.face += sp * dt; this.faceWant = this.face;
+      W.saber = 1; W.aLx = 1.2; W.aLz = -0.5; W.eL = 0.2; W.aRx = 1.35; W.aRz = 0.2; W.eR = 0.1;
+      W.chestY = 0.25; W.waistX = -0.15; W.tLz = -0.2; W.tRz = 0.2; W.tLx = 0.25; W.sLx = -0.4; W.wing = 1.5; W.glow = 2.6; W.flame = 0.7;
+      this.rate = 14;
+      this.m.root.updateMatrixWorld(true);
+      // サーベルの 先
+      this.m.j.saberTip.getWorldPosition(_b);
+      if (_b.y < 70) { this._hitArea(_b.x, _b.z, 16, 0.002, 40); if (((A.n = (A.n || 0) + 1) % 3) === 0) World.crush && World.crush(_b.x, _b.z, 13); }
+      // ビーム: 銃口から 前の 地面へ(主人公の 近くは 外す)
+      const fx = sin(this.face), fz = -cos(this.face);
+      const d = 70 + 50 * (0.5 + 0.5 * sin(t * 7));
+      let ex = this.x + fx * d, ez = this.z + fz * d;
+      const hd = hypot(ex - px, ez - pz);
+      if (hd < 38) { ex = px + (ex - px) / (hd || 1) * 38; ez = pz + (ez - pz) / (hd || 1) * 38; }
+      this.m.j.muzzle.getWorldPosition(_v);
+      MechaFX.beam(0, _v.x, _v.y, _v.z, ex, 0, ez, 6 * (0.85 + 0.15 * sin(t * 60)), 0xff4a30, 1);
+      if (FX.glow) FX.glow(ex, 3, ez, 26, 0xff7050, 3);
+      if ((A.bT = (A.bT || 0) - dt) <= 0) {
+        A.bT = 0.12;
+        FX.explosion(ex + (rnd() - 0.5) * 10, ez + (rnd() - 0.5) * 10, 8 + rnd() * 5, 'fire');
+        World.crush && World.crush(ex, ez, 14);
+        if (FX.decal) FX.decal(ex, ez, 14, 'scorch', 50);
+        this._hitArea(ex, ez, 18, 0.002, 40);
+        Engine.shake(0.5);
+      }
+      if (!A.done.spin) { A.done.spin = true; this._act('rageSpin'); }
+    } else {
+      // もどる(首を かしげる)
+      const k = ease(seg(t, 4.3, 4.8));
+      W.headY = -0.25 * k; W.headX = -0.1 * k; W.aLz = -0.5 * k - 0.18; W.aRz = 0.5 * k + 0.16; W.eL = 0.9; W.eR = 0.9;
+      if (!A.done.end) { A.done.end = true; this._act('say', this.x, this.z, { text: '…み、味方…だよね…?' }); this._act('rageEnd'); }
+    }
+    return t >= D;
+  },
+
   // ---------- 必殺: 胸の 大出力ビーム ----------
   _finale(dt, t, pl) {
     const W = this.W, px = pl.pos.x, pz = pl.pos.z;
@@ -623,7 +878,7 @@ export const Mecha = {
       // 撃つ前に 少し はなれる(全身と 光線が 見えるように)
       const dx = this.x - this.fin.tx, dz = this.z - this.fin.tz, d = hypot(dx, dz) || 1;
       this.fin.sx = this.fin.tx + dx / d * max(d, 130); this.fin.sz = this.fin.tz + dz / d * max(d, 130);
-      MechaCam.startFinale(this);
+      MechaCam.startFinale(this); this.red = 0;
       this._act('charge');
     }
     const F = this.fin;
@@ -767,6 +1022,7 @@ export const Mecha = {
     const lf = P.legFlame > 0.02 ? P.legFlame * (0.85 + 0.25 * rnd()) : 0.001;
     j.legFlameL.scale.set(max(0.001, lf), max(0.001, lf), max(0.001, lf)); j.legFlameR.scale.copy(j.legFlameL.scale);
     this.m.glow.emissiveIntensity = 2.6 * P.glow * (0.92 + 0.08 * sin(this.T * 7));
+    if (this.red > 0.001 || this._redOn) { this._redOn = this.red > 0.001; this.m.glow.emissive.copy(_cyan).lerp(_red, this.red); }
     const root = this.m.root;
     root.position.set(this.x, this.y, this.z);
     root.rotation.y = -this.face;

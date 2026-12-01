@@ -824,3 +824,23 @@ body.pc .mecha-bar { left: 50%; bottom: calc(var(--sab) + 44px); width: 300px; }
 .mfx-end small { display: block; font-size: var(--fs-m); color: #fff; text-shadow: var(--stroke); }
 .mfx-end.on { animation: mfxEnd 2.4s ease-out both; }
 @keyframes mfxEnd { 0% { opacity: 0; transform: translateX(-50%) scale(1.6); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ================= 第7弾: 召喚ロボの 被害・ひとこと・暴走(mecha-ui.js) ================= */
+.mecha-bar { flex-wrap: wrap; }
+.mecha-bar .mb-dmg { flex-basis: 100%; font-size: var(--fs-xs); font-weight: 800; color: #ffb4a0; text-shadow: 0 1px 3px #000; white-space: nowrap; letter-spacing: .02em; }
+.mecha-bar .mb-dmg:empty { display: none; }
+#mechaFx .mfx-say { left: 50%; top: 47%; transform: translateX(-50%); padding: .35em 1em; border-radius: 10px; background: rgba(4,18,28,.72); border: 1.5px solid rgba(140,230,255,.7);
+  color: #dff8ff; font-weight: 900; font-size: clamp(15px, 2.4vw, 22px); white-space: nowrap; text-shadow: 0 2px 6px #000; letter-spacing: .04em; }
+#mechaFx .mfx-say.red { background: rgba(40,4,2,.78); border-color: #ff5a3a; color: #ffd8cc; }
+#mechaFx .mfx-say.big { font-size: clamp(24px, 4.6vw, 44px); padding: .25em .9em; color: #fff; box-shadow: 0 0 30px rgba(255,60,30,.6); }
+#mechaFx .mfx-say.on { animation: mfxSay 2.6s ease-out forwards; }
+@keyframes mfxSay { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.92); } 8% { opacity: 1; transform: translate(-50%, 0) scale(1.04); } 14% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -8px); } }
+#mechaFx .mfx-rage { inset: 0; opacity: 0; transition: opacity .5s; background: radial-gradient(ellipse at center, rgba(255,40,20,0) 45%, rgba(255,30,10,.32) 100%); }
+#mechaFx .mfx-rage.on { opacity: 1; animation: mfxRage .5s ease-in-out infinite alternate; }
+@keyframes mfxRage { from { filter: brightness(.8); } to { filter: brightness(1.35); } }
+#mechaFx .mfx-end p { margin: .6em 0 0; font-size: clamp(13px, 2vw, 18px); line-height: 1.55; color: #e6f6ff; font-weight: 800; text-shadow: 0 2px 6px #000; }
+#mechaFx .mfx-end p b { display: inline; color: #fff; font-size: 1.15em; font-style: normal; text-shadow: 0 2px 6px #000; }
+#mechaFx .mfx-end.on { animation-duration: 4.4s; }
+#mechaFx .mfx-end small { margin-top: .1em; }
+#mechaFx .mfx-end p b.red { color: #ff8a70; }
+#mechaFx .mfx-end span { display: block; margin-top: .5em; font-size: clamp(12px, 1.7vw, 15px); color: #ffd0c0; font-weight: 800; letter-spacing: .06em; text-shadow: 0 2px 6px #000; }

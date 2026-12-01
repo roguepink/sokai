@@ -59,7 +59,7 @@ export const SOUNDS3 = {
     A.nz(t + 0.02, { dur: 0.3, gain: 0.45, type: 'lowpass', f0: 5000, f1: 900 });
     A.tn(t + 0.03, { dur: 0.9, gain: 0.6, f0: 70, f1: 28 });
     A.nz(t + 0.08, { dur: 2.4, gain: 0.32, a: 0.05, type: 'lowpass', f0: 600, f1: 70, verb: 0.6 });
-    A.duckMusic(0.5, 0.9);
+    A.duckMusic(0.6, 0.9);
   },
   thunderFar(A, t) {
     const d = rnd(0.5, 1.6);                     // 光ってから 音が来るまで
