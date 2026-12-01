@@ -38,7 +38,8 @@ const angDiff = (a, b) => { let d = (b - a) % (PI * 2); if (d > PI) d -= PI * 2;
 export { NAME_JP as NAME, TITLE_JP as TITLE } from './mecha-name.js';
 export const DUR = 30;
 const T_LAND = 1.9, T_FIGHT = 4.4, T_FINALE = 25.5, T_DEPART = 29.5, T_END = 32;
-const KILL_GAIN = 1 / 560, BOSS_GAIN = 0.12, COMBO_GAIN = 0.02;
+// ゲージの たまり方: ふつうに遊ぶと 1 分で 700〜900 体 倒すので、倒した数だけなら 約 3 分。連続の節目・ボスで 2〜2.5 分に 1 回
+const KILL_GAIN = 1 / 2400, BOSS_GAIN = 0.1, COMBO_GAIN = 0.015;
 const KAIJU_K = 0.35;                  // 大怪獣への ダメージの割合(ふつうのボスに 比べて)
 const LEASH = 115;                     // 主人公から はなれる いちばん遠く(m)
 const STRIDE = 34;                     // 1 歩(m)
