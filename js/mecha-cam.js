@@ -73,7 +73,7 @@ export const MechaCam = {
     const base = P ? atan2(P.pos.x - lx, -(P.pos.z - lz)) : 0;
     const tall = innerWidth < innerHeight;
     const shot = this._pick(n, base, tall ? [0.25, -0.25, 0.5, -0.5, 0, 0.8, -0.8] : [0.55, -0.55, 0.35, -0.35, 0.8, -0.8, 0.15, -0.15], { top: 0.62, bottom: -0.86 });
-    this._start('intro', 3.9, shot, { inT: 0.35, outT: 0.7, dolly: 0.06 });
+    this._start('intro', 4.5, shot, { inT: 0.35, outT: 0.7, dolly: 0.06 });
   },
   // 必殺: ロボと 光線の先が 両方 入るように 横から
   startFinale(M) {
@@ -169,7 +169,7 @@ export const MechaCam = {
     const P = E.ctx && E.ctx.Player;
     const tall = innerWidth < innerHeight;
     // ---- 戦いの間 ----
-    const fighting = M && M.on && M.T > 3.6 && M.y < 60 && P;
+    const fighting = M && M.on && M.T > 4.2 && M.y < 60 && P;
     if (fighting && !this._boost) this._boost = true;
     if (this._boost) {
       if (E.setFarBoost && !(this.cut)) E.setFarBoost(max(E.farBoost || 1, E.viewMode === 'top' ? 1 : 1.4));

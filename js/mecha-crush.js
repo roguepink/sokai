@@ -212,8 +212,8 @@ export const Crush = {
     im.setMatrixAt(i, _m4.compose(_p, _q, _s)); im.count = this.pileN; im.instanceMatrix.needsUpdate = true;
     if (!FX.smoke) return;
     const sz = Math.min(14, 4 + Math.sqrt(w * d) * 0.25);
-    for (let k = 0; k < 7; k++) FX.smoke(cx + (rnd() - 0.5) * w, 1 + rnd() * h * 0.5, cz + (rnd() - 0.5) * d, sz, 3 + rnd() * 2, 0x8a7f72, (rnd() - 0.5) * 6, 2 + rnd() * 4, (rnd() - 0.5) * 6, 0.75);
-    for (let k = 0; k < 4; k++) FX.smoke(cx + (rnd() - 0.5) * w * 1.4, 0.6, cz + (rnd() - 0.5) * d * 1.4, sz * 0.7, 2.2, 0xa09582, (rnd() - 0.5) * 18, 0.6, (rnd() - 0.5) * 18, 0.6);
+    for (let k = 0; k < 4; k++) FX.smoke(cx + (rnd() - 0.5) * w, 1 + rnd() * h * 0.5, cz + (rnd() - 0.5) * d, sz, 3 + rnd() * 2, 0x8a7f72, (rnd() - 0.5) * 6, 2 + rnd() * 4, (rnd() - 0.5) * 6, 0.75);
+    for (let k = 0; k < 2; k++) FX.smoke(cx + (rnd() - 0.5) * w * 1.4, 0.6, cz + (rnd() - 0.5) * d * 1.4, sz * 0.7, 2.2, 0xa09582, (rnd() - 0.5) * 18, 0.6, (rnd() - 0.5) * 18, 0.6);
     if (FX.debris) FX.debris(cx, h * 0.5, cz, 10, 10 + h * 0.4, 0x6a625a, 0.6, 2.5);
     if (rnd() < 0.45 && this.fires < MAX_FIRE && this.W.addFire) { this.fires++; this.W.addFire(cx + (rnd() - 0.5) * w * 0.5, ph * 0.6, cz + (rnd() - 0.5) * d * 0.5, 2.2 + rnd() * 1.5, 40 + rnd() * 30); }
     if (rnd() < 0.6) {
@@ -264,7 +264,7 @@ export const Crush = {
       s.t += dt;
       if (s.t > s.life) { this.stacks.splice(i, 1); continue; }
       if ((s.tick -= dt) > 0 || !FX.smoke) continue;
-      s.tick = 0.22 + rnd() * 0.12;
+      s.tick = 0.34 + rnd() * 0.14;
       const f = Math.min(1, (s.life - s.t) / 8, s.t * 2 + 0.3);
       FX.smoke(s.x + (rnd() - 0.5) * 4, 3 + rnd() * 2, s.z + (rnd() - 0.5) * 4, s.size * (0.8 + rnd() * 0.5), 5.5 + rnd() * 2, rnd() < 0.5 ? 0x2c2926 : 0x45403a, 1.5 + rnd(), 7 + rnd() * 4, 0.6, 0.55 * f);
     }

@@ -174,7 +174,7 @@ export const MechaFX = {
       // 火と けむり
       const bx = m.x - _d.x * 3.2, by = m.y - _d.y * 3.2, bz = m.z - _d.z * 3.2;
       if (FX.glow) FX.glow(bx, by, bz, 2.6, 0xffb060, 3);
-      if ((m.smokeT -= dt) <= 0 && FX.smoke) { m.smokeT = 0.045; FX.smoke(bx, by, bz, 2.2, 0.9, 0xc8c4bc, -_d.x * 4, -_d.y * 4 + 1, -_d.z * 4, 0.5); }
+      if ((m.smokeT -= dt) <= 0 && FX.smoke) { m.smokeT = 0.09; FX.smoke(bx, by, bz, 2.2, 0.9, 0xc8c4bc, -_d.x * 4, -_d.y * 4 + 1, -_d.z * 4, 0.5); }
     }
     mm.count = n; mm.instanceMatrix.needsUpdate = true;
     // 衝撃波

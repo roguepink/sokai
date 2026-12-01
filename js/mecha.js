@@ -37,7 +37,7 @@ const angDiff = (a, b) => { let d = (b - a) % (PI * 2); if (d > PI) d -= PI * 2;
 
 export { NAME_JP as NAME, TITLE_JP as TITLE } from './mecha-name.js';
 export const DUR = 30;
-const T_LAND = 1.9, T_FIGHT = 4.0, T_FINALE = 25.5, T_DEPART = 29.5, T_END = 32;
+const T_LAND = 1.9, T_FIGHT = 4.4, T_FINALE = 25.5, T_DEPART = 29.5, T_END = 32;
 const KILL_GAIN = 1 / 560, BOSS_GAIN = 0.12, COMBO_GAIN = 0.02;
 const KAIJU_K = 0.35;                  // 大怪獣への ダメージの割合(ふつうのボスに 比べて)
 const LEASH = 115;                     // 主人公から はなれる いちばん遠く(m)
@@ -141,9 +141,18 @@ export const Mecha = {
   _act(act, x = this.x, z = this.z, o) { Events.emit('mechaAct', Object.assign({ act, x, z }, o)); },
 
   // ---------- 毎ステップ ----------
+  // 確認用: 1 ステップに かかった時間(ms。ゆっくり 平均)。prof.crush = 町をこわす分 / prof.all = ロボ全部(倒されたゾンビの演出も ふくむ)
+  prof: { all: 0, crush: 0 },
   update(dt, player) {
+    const t0 = performance.now();
+    this._update(dt, player);
+    const pr = this.prof; pr.all = pr.all * 0.97 + (performance.now() - t0) * 0.03;
+  },
+  _update(dt, player) {
     this._player = player;
+    const c0 = performance.now();
     Crush.update(dt);
+    this.prof.crush = this.prof.crush * 0.97 + (performance.now() - c0) * 0.03;
     MechaFX.update(dt);
     if (Input.consumeSummon && Input.consumeSummon() && this.ready && Score.active) this.summon();
     if (!this.on) return;
@@ -182,16 +191,16 @@ export const Mecha = {
       const u = T - T_LAND;
       MechaFX.setPortal(false);
       // しゃがむ → 立つ → 決めのポーズ
-      const c = u < 0.55 ? ease(seg(u, 0, 0.12)) : 1 - ease(seg(u, 0.55, 1.15));
+      const c = u < 0.4 ? ease(seg(u, 0, 0.12)) : 1 - ease(seg(u, 0.4, 0.85));
       W.tLx = 1.05 * c; W.sLx = -1.95 * c; W.tRx = 0.7 * c - 0.1; W.sRx = -1.5 * c - 0.1; W.waistX = -0.35 * c; W.tLz = -0.2; W.tRz = 0.2;
       W.aLz = -0.6 - 0.5 * c; W.aRz = 0.6 + 0.4 * c; W.aLx = 0.3; W.aRx = 0.3 * (1 - c); W.eR = 0.6;
       W.flame = 0.6 * (1 - seg(u, 0, 0.5)); W.wing = 1;
-      if (u > 1.0) {
+      if (u > 0.75) {
         // 決め: 左の サーベルを 前へ・右の ライフルを 下げて 構える・翼を 広げる・目が光る
-        const p = ease(seg(u, 1.0, 1.5));
+        const p = ease(seg(u, 0.75, 1.2));
         W.aLx = 0.3 + 1.0 * p; W.aLz = -0.5 * (1 - p) - 0.25 * p; W.eL = 0.9 * p; W.aLy = 0.4 * p; W.saber = p;
         W.aRx = 0.1; W.aRz = 0.35; W.eR = 0.4; W.chestY = 0.25 * p; W.headY = -0.1 * p; W.headX = -0.1 * p;
-        W.wing = 1 + 0.5 * p; W.glow = 1 + 1.8 * p * (u < 1.7 ? 1 : 0.4);
+        W.wing = 1 + 0.5 * p; W.glow = 1 + 1.8 * p * (u < 1.45 ? 1 : 0.4);
         if (!this._posed) { this._posed = true; this._act('pose'); }
       }
       this.rate = u < 0.2 ? 18 : 7;
@@ -205,7 +214,7 @@ export const Mecha = {
     MechaFX.shock(x, z, 150, 1.0);
     if (FX.ring) { FX.ring(x, z, 4, 130, 0.9, 0xbfe8ff, 3, 3); FX.ring(x, z, 2, 80, 0.7, 0xffffff, 6, 2); FX.ring(x, z, 1, 60, 1.4, 0x9a8f80, 10, 1, 0, 0.5); }
     for (let i = 0; i < 6; i++) { const a = i * 1.05 + rnd(), d = 20 + rnd() * 30; FX.explosion(x + cos(a) * d, z + sin(a) * d, 10 + rnd() * 5); }
-    for (let i = 0; i < 22; i++) { const a = rnd() * PI * 2, s = 30 + rnd() * 40; FX.smoke(x + cos(a) * 15, 2, z + sin(a) * 15, 12, 3, 0x9a8f80, cos(a) * s, 3 + rnd() * 4, sin(a) * s, 0.7); }
+    for (let i = 0; i < 12; i++) { const a = rnd() * PI * 2, s = 30 + rnd() * 40; FX.smoke(x + cos(a) * 15, 2, z + sin(a) * 15, 12, 3, 0x9a8f80, cos(a) * s, 3 + rnd() * 4, sin(a) * s, 0.7); }
     if (FX.decal) FX.decal(x, z, 60, 'scorch', 60);
     if (FX.flash) FX.flash(x, 20, z, 0xbfe8ff, 2500, 160, 0.5);
     World.crush && World.crush(x, z, 52);
@@ -247,7 +256,13 @@ export const Mecha = {
     // 主人公から はなれすぎない・近すぎない
     let ox = wx - px, oz = wz - pz, od = hypot(ox, oz) || 1;
     if (od > LEASH) { wx = px + ox / od * LEASH; wz = pz + oz / od * LEASH; }
-    if (od < 30) { wx = px + ox / od * 30; wz = pz + oz / od * 30; }
+    const minD = Engine.viewMode === 'top' ? 30 : 46;
+    if (od < minD) { wx = px + ox / od * minD; wz = pz + oz / od * minD; }
+    if (Engine.viewMode === 'top') {
+      if (wz > pz - 48) wz = pz - 48;      // 見下ろし: いつも 主人公より 北(カメラの前を ふさがない)
+      const sd = this.x >= px ? 1 : -1;      // まん中の 通り道(主人公の 真上)は あける
+      if (abs(wx - px) < 42) wx = px + sd * 42;
+    }
     this._walk(dt, wx, wz, spd);
     // ふれた ゾンビは 消し飛ぶ(体の下)
     if ((this._crushT -= dt) <= 0) { this._crushT = 0.12; this._hitArea(this.x, this.z, 16, 0.002, 30); }
@@ -291,7 +306,7 @@ export const Mecha = {
     if (!tgt) { const vd = Engine.viewDir; tgt = { x: px + vd.x * 80, z: pz + vd.z * 80, y: 0 }; }
     // 技
     let kind;
-    if (this.force) { kind = this.force; this.force = null; }
+    if (this.force) { kind = this.force; this.force = null; this._forced = true; }
     else if (tgt.kaiju) kind = ['punch', 'saber', 'rifle', 'missile', 'stomp', 'punch', 'rifle', 'saber'][this.cyc++ % 8];
     else if (tgt.boss) kind = this._pick(['stomp', 'saber', 'punch', 'rifle', 'missile']);
     else if (tgt.bld) kind = this._pick(['saber', 'rifle', 'stomp', 'rifle']);
@@ -300,6 +315,12 @@ export const Mecha = {
     const att = { kind, tgt, tx: tgt.x, tz: tgt.z, ty: tgt.y || 0, reach: REACH[kind], phase: 'go', goT: 0, t: 0, done: {} };
     // 主人公から 遠すぎて 近づけない → 遠くから とどく技に
     if (att.reach[1] < 900 && hypot(tgt.x - px, tgt.z - pz) > LEASH + att.reach[1]) { att.kind = rnd() < 0.5 ? 'rifle' : 'missile'; att.reach = REACH[att.kind]; }
+    // 主人公の すぐ近く(見下ろしでは 南がわも)の ゾンビには 近づく技を 使わない(カメラの前を ふさぐ・主人公を ふむ)→ 遠くから
+    const close = Engine.viewMode === 'top' ? tgt.z > pz - 35 : hypot(tgt.x - px, tgt.z - pz) < 45;
+    if (!tgt.boss && close && att.reach[1] < 900 && !this._forced) { att.kind = rnd() < 0.5 ? 'rifle' : 'missile'; att.reach = REACH[att.kind]; }
+    this._forced = false;
+    // ミサイルは 主人公の まわりの ゾンビにも 降らせる(見下ろしでも 雨が見える)
+    if (att.kind === 'missile' && !tgt.boss) att.near = rnd() < 0.6;
     this.att = att; this.lastAtt = att.kind;
     // 確認用: すぐに 技を 始める(ちょうどよい 距離へ 移す)
     if (this.now) {
@@ -384,7 +405,7 @@ export const Mecha = {
   _footfall(x, z, k) {
     Engine.shake(0.55 * k);
     if (FX.ring) FX.ring(x, z, 3, 34, 0.6, 0x9a8f80, 3, 1, 0.6);
-    for (let i = 0; i < 6; i++) { const a = rnd() * PI * 2; FX.smoke(x + cos(a) * 9, 1, z + sin(a) * 9, 6, 1.6, 0x9a8f80, cos(a) * 16, 1.5, sin(a) * 16, 0.6); }
+    for (let i = 0; i < 3; i++) { const a = rnd() * PI * 2; FX.smoke(x + cos(a) * 9, 1, z + sin(a) * 9, 6, 1.6, 0x9a8f80, cos(a) * 16, 1.5, sin(a) * 16, 0.6); }
     if (FX.debris) FX.debris(x, 2, z, 6, 12, 0x5a5048, 0.5, 1.6);
     if (FX.decal) FX.decal(x, z, 14, 'scorch', 40);
     World.crush && World.crush(x, z, 15 * k);
@@ -425,11 +446,11 @@ export const Mecha = {
       if (FX.glow) { FX.glow(_v.x, _v.y, _v.z, 22, 0xbff4ff, 3); FX.glow(ex, ey + 2, ez, 30, 0x9ff0ff, 3); }
       if (FX.spark) for (let i = 0; i < 4; i++) { const a = rnd() * PI * 2, s = 20 + rnd() * 40; FX.spark(ex, ey + 1, ez, cos(a) * s, 10 + rnd() * 30, sin(a) * s, 0.6, 1.2, 0xbff4ff, 5); }
       if ((A.boomT = (A.boomT || 0) - dt) <= 0) {
-        A.boomT = 0.07;
+        A.boomT = 0.11;
         FX.explosion(ex + (rnd() - 0.5) * 8, ez + (rnd() - 0.5) * 8, 7 + rnd() * 4, rnd() < 0.5 ? 'plasma' : 'fire');
         if (FX.decal) FX.decal(ex, ez, 12, 'scorch', 50);
         if (gy < 1) World.crush && World.crush(ex, ez, 13);
-        if (A.tgt.boss) this._hitBoss(A.tgt.e, 0.5 * 0.07 / 1.4, ex, ez);
+        if (A.tgt.boss) this._hitBoss(A.tgt.e, 0.5 * 0.11 / 1.4, ex, ez);
       }
       this._hitArea(ex, ez, 16, 0, 25);
       if (FX.flash && rnd() < 0.3) FX.flash(ex, 8, ez, 0x9ff0ff, 900, 60, 0.15);
@@ -491,7 +512,7 @@ export const Mecha = {
     if (shot > A.shot) {
       this.m.root.updateMatrixWorld(true);
       if (!A.done.go) { A.done.go = true; this._act('missile'); }
-      const near = A.tgt.boss ? null : Zombies.queryCircle(A.tx, A.tz, 70, _hits).slice(0, 40);
+      const near = A.tgt.boss ? null : Zombies.queryCircle(A.near ? this._player.pos.x : A.tx, A.near ? this._player.pos.z : A.tz, A.near ? 55 : 70, _hits).slice(0, 40);
       while (A.shot < shot) {
         const i = A.shot++, right = i % 2 === 0;
         (right ? this.m.j.podR : this.m.j.podL).getWorldPosition(_v);
@@ -539,7 +560,7 @@ export const Mecha = {
       if (FX.ring) { FX.ring(x, z, 3, 90, 0.7, 0xffe0b0, 4, 3); FX.ring(x, z, 2, 55, 1.2, 0x9a8f80, 12, 1, 0, 0.5); }
       FX.explosion(x, z, 18);
       for (let i = 0; i < 4; i++) { const a = rnd() * PI * 2; FX.explosion(x + cos(a) * 26, z + sin(a) * 26, 9); }
-      for (let i = 0; i < 16; i++) { const a = rnd() * PI * 2, s = 25 + rnd() * 30; FX.smoke(x, 2, z, 10, 2.4, 0x9a8f80, cos(a) * s, 2 + rnd() * 3, sin(a) * s, 0.7); }
+      for (let i = 0; i < 9; i++) { const a = rnd() * PI * 2, s = 25 + rnd() * 30; FX.smoke(x, 2, z, 10, 2.4, 0x9a8f80, cos(a) * s, 2 + rnd() * 3, sin(a) * s, 0.7); }
       if (FX.decal) FX.decal(x, z, 40, 'scorch', 60);
       World.crush && World.crush(x, z, 36);
       this._hitArea(x, z, 50, 0.45, 70);
@@ -591,6 +612,12 @@ export const Mecha = {
       this._decide(pl);
       const A = this.att; this.att = null;
       this.fin = { tx: A.tx, tz: A.tz, ty: A.tgt.boss ? A.ty : 0, e: A.tgt.boss ? A.tgt.e : null, boss: !!A.tgt.boss };
+      // ボスが いないときは 主人公と 反対の方へ(町を 奥まで なぎはらう。見下ろしでも 光線が 画面の奥へ のびて 見える)
+      if (!this.fin.boss) {
+        let ax = this.x - px, az = this.z - pz; const al = hypot(ax, az) || 1; ax /= al; az /= al;
+        if (Engine.viewMode === 'top') { ax = ax * 0.5; az = -1; const l2 = hypot(ax, az); ax /= l2; az /= l2; }
+        this.fin.tx = this.x + ax * 260; this.fin.tz = this.z + az * 260;
+      }
       // 撃つ前に 少し はなれる(全身と 光線が 見えるように)
       const dx = this.x - this.fin.tx, dz = this.z - this.fin.tz, d = hypot(dx, dz) || 1;
       this.fin.sx = this.fin.tx + dx / d * max(d, 130); this.fin.sz = this.fin.tz + dz / d * max(d, 130);
@@ -615,13 +642,13 @@ export const Mecha = {
     this.m.j.core.getWorldPosition(_v);
     // ためる: 光が 胸に 集まる
     if (t < 1.25) {
-      if (FX.glow) FX.glow(_v.x, _v.y, _v.z, 10 + 40 * ch, 0xbff4ff, 3);
+      if (FX.glow) FX.glow(_v.x, _v.y, _v.z, 8 + 26 * ch, 0xbff4ff, 3);
       if (FX.spark && rnd() < 0.8) for (let i = 0; i < 3; i++) { const a = rnd() * PI * 2, b = rnd() * PI, r = 60; FX.spark(_v.x + cos(a) * sin(b) * r, _v.y + cos(b) * r, _v.z + sin(a) * sin(b) * r, -cos(a) * sin(b) * r * 2.4, -cos(b) * r * 2.4, -sin(a) * sin(b) * r * 2.4, 0.4, 1.4, 0x9ff0ff, 5, 0xffffff, 3, 0.1, 0, 0, 0); }
       Engine.shake(0.3 * ch);
     }
     if (fire) {
       const u = (t - 1.2) / 2.4;
-      if (!this._megaOn) { this._megaOn = true; this._act('mega'); if (Engine.bloomKick) Engine.bloomKick(0.9, 1.2); }
+      if (!this._megaOn) { this._megaOn = true; this._act('mega'); if (Engine.bloomKick) Engine.bloomKick(0.35, 0.8); }
       // 光線の先: ボス(体の まん中)か、地面を 手前から 奥へ(少し 横に ふる)
       let ex, ey, ez;
       const fx = sin(this.face), fz = -cos(this.face), nx = -fz, nz = fx;
@@ -632,13 +659,13 @@ export const Mecha = {
         ex = this.x + fx * reach + nx * side; ey = 0; ez = this.z + fz * reach + nz * side;
       }
       const fl = 0.9 + 0.1 * sin(t * 70);
-      MechaFX.beam(1, _v.x, _v.y, _v.z, ex, ey, ez, 22 * fl, 0x7ef0ff, 1);
-      MechaFX.beam(2, _v.x, _v.y, _v.z, ex, ey, ez, 46 * fl, 0x3a9cff, 0.45);
-      if (FX.glow) { FX.glow(_v.x, _v.y, _v.z, 70, 0xffffff, 3); FX.glow(ex, ey + 4, ez, 90, 0xbff4ff, 3); }
+      MechaFX.beam(1, _v.x, _v.y, _v.z, ex, ey, ez, 10 * fl, 0x7ef0ff, 1);
+      MechaFX.beam(2, _v.x, _v.y, _v.z, ex, ey, ez, 20 * fl, 0x3a9cff, 0.22);
+      if (FX.glow) { FX.glow(_v.x, _v.y, _v.z, 30, 0xffffff, 2.2); FX.glow(ex, ey + 4, ez, 45, 0xbff4ff, 2.2); }
       Engine.shake(1.1);
       if ((this._megaT = (this._megaT || 0) - dt) <= 0) {
-        this._megaT = 0.06;
-        for (let i = 0; i < 2; i++) FX.explosion(ex + (rnd() - 0.5) * 50, ez + (rnd() - 0.5) * 50, 14 + rnd() * 8, rnd() < 0.4 ? 'plasma' : 'fire');
+        this._megaT = 0.09;
+        for (let i = 0; i < 1; i++) FX.explosion(ex + (rnd() - 0.5) * 50, ez + (rnd() - 0.5) * 50, 14 + rnd() * 8, rnd() < 0.4 ? 'plasma' : 'fire');
         if (FX.ring && rnd() < 0.4) FX.ring(ex, ez, 6, 90, 0.5, 0xbff4ff, 4, 2);
         if (FX.decal) FX.decal(ex, ez, 40, 'scorch', 80);
         if (ey < 2) World.crush && World.crush(ex, ez, 38);
@@ -671,7 +698,7 @@ export const Mecha = {
         Engine.shake(1.4);
         MechaFX.shock(this.x, this.z, 80, 0.8);
         if (FX.ring) FX.ring(this.x, this.z, 3, 80, 0.8, 0xbfe8ff, 4, 3);
-        for (let i = 0; i < 14; i++) { const a = rnd() * PI * 2, s = 25 + rnd() * 30; FX.smoke(this.x, 2, this.z, 10, 2.2, 0x9a8f80, cos(a) * s, 3, sin(a) * s, 0.7); }
+        for (let i = 0; i < 8; i++) { const a = rnd() * PI * 2, s = 25 + rnd() * 30; FX.smoke(this.x, 2, this.z, 10, 2.2, 0x9a8f80, cos(a) * s, 3, sin(a) * s, 0.7); }
         this._act('liftoff');
       }
     } else this._jumped = false;

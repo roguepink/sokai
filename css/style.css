@@ -815,8 +815,8 @@ body.pc .mecha-bar { left: 50%; bottom: calc(var(--sab) + 44px); width: 300px; }
   text-shadow: 0 0 14px rgba(95,224,255,.9), 0 3px 0 #0b1a40, 2px 0 0 #0b1a40, -2px 0 0 #0b1a40, 0 -2px 0 #0b1a40; }
 .mfx-card span { display: block; font-size: var(--fs-m); color: #cfeeff; letter-spacing: .2em; text-shadow: var(--stroke); }
 .mfx-card i { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: linear-gradient(90deg, transparent, #5fe0ff 20%, #fff 50%, #5fe0ff 80%, transparent); z-index: -1; transform: scaleX(0); }
-.mfx-card.on { animation: mfxCard 2.9s ease-out both; }
-.mfx-card.on i { animation: mfxLine 2.9s ease-out both; }
+.mfx-card.on { animation: mfxCard 2.6s ease-out both; }
+.mfx-card.on i { animation: mfxLine 2.6s ease-out both; }
 @keyframes mfxCard { 0% { opacity: 0; letter-spacing: .6em; transform: translateX(-50%) scale(1.2); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-8px); } }
 @keyframes mfxLine { 0% { transform: scaleX(0); } 20% { transform: scaleX(1.15); } 85% { opacity: 1; } 100% { opacity: 0; transform: scaleX(1.3); } }
 .mfx-end { left: 50%; top: 30%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
