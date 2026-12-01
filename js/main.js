@@ -21,6 +21,7 @@ import { ViewCam } from './view-camera.js';
 import { KaijuCam } from './kaiju-cam.js';
 import { WeaponGrid } from './ui-weapons.js';
 import { WEAPONS } from './weapons.js';
+import { Mecha } from './mecha.js';
 
 export const Game = {
   state: 'title',           // 'title'(見本プレイ) | 'play' | 'paused' | 'result'
@@ -56,6 +57,7 @@ async function boot() {
     Score.init(); Input.init(root); UI.init(root); Audio.init();
     Engine.ctx = { Player, Zombies, Weapons, Input, World };
     ViewHud.init(root, Engine.ctx);
+    Mecha.init(Engine.scene);      // 第6弾: 召喚ロボ(UI と 操作の あと・光の準備の 前)
   });
 
   $('btnPlay').addEventListener('click', (e) => { e.currentTarget.blur(); start(e); });
@@ -85,11 +87,13 @@ async function boot() {
   const t = performance.now();
   try {
     step(CONFIG.DT); Engine.updateCamera(0.016, Player.pos, false, true);
+    Mecha.prewarm(true);           // 召喚ロボの 材質も 先に(最初の召喚で 固まらないように)
     const r = Engine.renderer;
     if (r.compileAsync) await Promise.race([r.compileAsync(Engine.scene, Engine.camera), new Promise((ok) => setTimeout(ok, 4000))]);
     else r.compile(Engine.scene, Engine.camera);
     Engine.render(0.016);
   } catch (e) { console.warn('precompile', e); }
+  Mecha.prewarm(false);
   bootT.compile = Math.round(performance.now() - t);
   progress(1, '');
   $('loading').classList.add('hidden');
@@ -192,7 +196,7 @@ function loop(now) {
     }
     if ((streetT -= real) <= 0) { streetT = 0.3; Engine.street = streetCheck(Player.pos.x, Player.pos.z); }
     Engine.updateCamera(real, Player.pos, !!World.inside, Game.state === 'title');
-    if (Game.state !== 'title') UI.update(real);
+    if (Game.state !== 'title') { UI.update(real); Mecha.frame(real); }
     ViewHud.update(real, Game.state === 'play' && !WeaponGrid.open);
     Engine.render(real);
     if (Game.state === 'play' && (saveT += real) > 5) { saveT = 0; Score.save(); }
@@ -249,7 +253,7 @@ function handleView(real) {
 function step(dt) {
   Game.time += dt;
   // 場面カット(大怪獣の 全身を 遠くから映す 数秒)の間は 主人公は 動かない・撃たない(Engine.cineLock。kaiju-cam.js)
-  if (Engine.cineLock) { Zombies.update(dt, Player); Director.update(dt, Player); FX.update(dt); World.update(dt, Player); if (Game.state === 'play') Score.update(dt); return; }
+  if (Engine.cineLock) { Zombies.update(dt, Player); Director.update(dt, Player); Mecha.update(dt, Player); FX.update(dt); World.update(dt, Player); if (Game.state === 'play') Score.update(dt); return; }
   Player.update(dt, Input);
   // 肩越し・一人称: 武器の「照準への吸いつき」は 指で向きを変えている間は 止める(はなすと だんだん もどる)。
   // 吸いつきが 指より強くて「前しか向けない」ことがあったため(2026-10-22 ノブさんの実機)
@@ -261,6 +265,7 @@ function step(dt) {
   }
   Zombies.update(dt, Player);
   Director.update(dt, Player);
+  Mecha.update(dt, Player);
   FX.update(dt);
   World.update(dt, Player);
   if (Game.state === 'play') Score.update(dt);
@@ -268,7 +273,7 @@ function step(dt) {
 
 // 確認用に外から見られる数字
 const stats = window.__stats = { ms: 0, fps: 0, zombies: 0, kills: 0, score: 0, state: '' };
-window.__game = { Game, Engine, KaijuCam, Look, ViewHud, ViewCam, Flow, Audio, UI, Player, Zombies, Weapons, World, Score, Director, FX, Input, WeaponGrid, start, pause, resume, finish };
+window.__game = { Game, Engine, KaijuCam, Mecha, Look, ViewHud, ViewCam, Flow, Audio, UI, Player, Zombies, Weapons, World, Score, Director, FX, Input, WeaponGrid, start, pause, resume, finish };
 
 boot().catch((e) => {
   console.error(e);

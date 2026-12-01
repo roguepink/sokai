@@ -413,10 +413,15 @@ export const Gore = {
       stepRigid(B.ra, dt);
       if (B.split) stepRigid(B.rb, dt);
       const air = B.split ? (!B.ra.settled || !B.rb.ground) : !B.ra.ground;
+      // 軽量化: 止まった死体(地面で落ちついた・ぴくぴく おわり・しずむ前)は 姿勢も 部位の位置も 変わらない。
+      // B.still の間は 姿勢の計算を はぶき、zombie-render.js も 部位の位置を 計算し直さない
+      const still = B.ra.settled && (!B.split || B.rb.settled) && B.age > 0.6 && B.twitch <= 0 && B.age <= B.life;
+      const wasStill = B.still; B.still = still;
+      if (!still) B._matsOK = false;
       // 姿勢: 生きていた姿勢 → 力の抜けた姿勢。空中では手足をばたつかせる
       const bl = Math.min(1, B.age / 0.55), k = bl * bl * (3 - 2 * bl);
       const P_ = B.pose, A = B.poseA, Bp = B.poseB;
-      for (let i = 0; i < NJ * 3; i++) P_[i] = A[i] + (Bp[i] - A[i]) * k;
+      if (!(still && wasStill)) for (let i = 0; i < NJ * 3; i++) P_[i] = A[i] + (Bp[i] - A[i]) * k;
       if (air) {
         const fl = Math.min(1, B.age * 3) * 0.55;
         for (const j of [J.SHL, J.SHR, J.HIPL, J.HIPR, J.ELL, J.ELR, J.HEAD]) {

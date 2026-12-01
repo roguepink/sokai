@@ -177,6 +177,8 @@ function ringTexture() {
   for (let k = 0; k < 6; k++) { const px = pxOf(100 + r() * 60); x.fillStyle = 'rgb(255,0,0)'; x.fillRect(px, H - 8, 18, 4); x.fillStyle = 'rgb(255,200,0)'; x.fillRect(px + 4, H - 7, 1, 1); x.fillRect(px + 9, H - 7, 1, 1); }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.NoColorSpace; t.wrapS = THREE.RepeatWrapping;
+  // 軽量化: 遠くの町なみの輪は いつも 大きく映る(画面より 細かい)ので、小さい版(ミップ)は いらない(描く側の記憶 −0.7MB)
+  t.generateMipmaps = false; t.minFilter = THREE.LinearFilter;
   return t;
 }
 

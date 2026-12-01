@@ -7,6 +7,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Builder, makeGeo } from './world-build.js';
 import { PROPS } from './world-props.js';
 import { tileUV, signUV } from './world-dtex.js';
+import { StreetKit } from './detail-street.js';
 
 export const PAD_H = 0.15;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1);
@@ -109,6 +110,8 @@ export function fbuild(ctx, x0, z0, x1, z1, o) {
     }
     faceTiles(ctx, bk, sx, sz, nx, nz, L, bay, rows, col, o.tops ? o.tops.map((t) => y + t) : null);
   }
+  // 作り込み: 1 階まわりの 室外機・雨どい・メーター箱(detail-street.js。こわれた建物は のぞく)
+  if (!o.tops && o.roof !== 'none') StreetKit.wall(x0, z0, x1, z1, y, H, o.allFront ? null : (o.front || null));
   // 1 階と 2 階の間の ひさし(帯)
   if (o.ledge !== false && nf > 0) {
     const lc = o.ledgeCol || [col[0] * 0.5, col[1] * 0.5, col[2] * 0.5];

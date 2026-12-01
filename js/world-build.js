@@ -3,6 +3,7 @@
 //  Instancer … 同じ形をたくさん(木・車・街灯…)を「区画 × 種類」ごとに InstancedMesh にする
 // どちらも区画(チャンク)ごとに分けるので、画面の外の区画は描かれない(視錐台カリング)。
 import * as THREE from '../vendor/three/build/three.module.min.js';
+import { Diet } from './mem-diet.js';
 
 const _c = new THREE.Color();
 const _v = new THREE.Vector3();
@@ -16,6 +17,17 @@ export function col3(c, out = [1, 1, 1]) {
   out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out;
 }
 
+// 軽量化(2026-12-02): 同じ材質を「まとめた形」と「たくさん置く形(InstancedMesh)」の両方で使うと、three は 描くたびに
+// シェーダーの えらび直し(getParameters …)をして CPU を使う(1 コマに 何十回)。使い方ごとに「分身」の材質を作って 分ける。
+// 分身は Object.create(元) なので、色・とうめい度・模様などは 元を変えれば いっしょに変わる(夜の光・炎のゆらぎ など)
+const _variants = new WeakMap();
+export function matVariant(mat, key) {
+  if (!mat) return mat;
+  let v = _variants.get(mat);
+  if (!v) _variants.set(mat, v = {});
+  return v[key] || (v[key] = Object.create(mat));
+}
+
 class Bucket {
   constructor(mat) { this.mat = mat; this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.v = 0; }
 }
@@ -26,7 +38,9 @@ export class Builder {
 
   bucket(mat, x = 0, z = 0) {
     let key = mat ? mat.uuid : '_';
-    if (this.chunk) key += '|' + Math.floor((x + this.half) / this.chunk) + '|' + Math.floor((z + this.half) / this.chunk);
+    // 軽量化: 地面に しく 平らな材質(道・歩道・地面の線 …)は mat.userData.chunk の 大きい区画で まとめる(三角は少ないので 描く回数を へらす方が 得)
+    const ch = this.chunk && mat && mat.userData.chunk > this.chunk ? mat.userData.chunk : this.chunk;
+    if (ch) key += '|' + Math.floor((x + this.half) / ch) + '|' + Math.floor((z + this.half) / ch);
     let b = this.map.get(key);
     if (!b) { b = new Bucket(mat); this.map.set(key, b); }
     return b;
@@ -125,10 +139,18 @@ export class Builder {
     b.v += P.count;
   }
 
-  static toGeometry(b) {
+  // pack = true: 向き(法線)を 1 方向 1 バイトに詰める(4 バイト。前は 12 バイト)。最後のメッシュ用(あとで読む形には使わない)
+  static toGeometry(b, pack = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
+    if (pack) {
+      const N = b.n, n = N.length / 3, a = new Int8Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        const x = N[i * 3], y = N[i * 3 + 1], z = N[i * 3 + 2], l = Math.hypot(x, y, z) || 1;
+        a[i * 4] = Math.round(x / l * 127); a[i * 4 + 1] = Math.round(y / l * 127); a[i * 4 + 2] = Math.round(z / l * 127);
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(a, 4, true));      // 4 つ目は あまり(4 バイトにそろえると スマホの GPU が そのまま読める)
+    } else g.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
     g.setIndex(b.v > 65535 ? new THREE.Uint32BufferAttribute(b.i, 1) : new THREE.Uint16BufferAttribute(b.i, 1));
@@ -153,9 +175,12 @@ export class Builder {
     const out = [];
     for (const b of this.map.values()) {
       if (!b.v) continue;
-      const mesh = new THREE.Mesh(Builder.toGeometry(b), b.mat);
+      // 軽量化: 動かない まとめた形なので、描く側へ送ったら JS の配列は捨てる(mem-diet.js)
+      const rs = recv && !b.mat.transparent;
+      // 影を受けない まとめ形は 分身の材質で(受ける形と シェーダーが ちがうため。matVariant)
+      const mesh = new THREE.Mesh(Diet.geo(Builder.toGeometry(b, true)), rs || b.mat.transparent ? b.mat : matVariant(b.mat, 'norecv'));
       mesh.castShadow = cast != null ? cast : !!b.mat.userData.cast;
-      mesh.receiveShadow = recv && !b.mat.transparent;
+      mesh.receiveShadow = rs;
       if (b.mat.transparent) mesh.renderOrder = order ?? 1;
       mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       group.add(mesh); out.push(mesh);
@@ -202,7 +227,7 @@ export class Instancer {
     for (const k of this.kinds.values()) {
       for (const c of k.chunks.values()) {
         const n = c.m.length / 16;
-        const mesh = new THREE.InstancedMesh(k.geo, k.mat, n);
+        const mesh = new THREE.InstancedMesh(k.geo, matVariant(k.mat, k.recv && !k.mat.transparent ? 'inst' : 'instN'), n);
         mesh.name = 'inst:' + k.name;
         mesh.instanceMatrix.array.set(c.m);
         if (c.hasCol) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c.c), 3);
