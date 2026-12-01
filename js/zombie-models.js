@@ -8,6 +8,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Air } from './depth-air.js';
 import { mergeGeometries } from '../vendor/three/addons/utils/BufferGeometryUtils.js';
 import { seeded } from './util.js';
+import { Detail } from './detail-shade.js';
 
 const T = 128;            // 1 マスの大きさ(px)
 const N = 8;              // 8 x 8 マス
@@ -694,9 +695,11 @@ export function buildGeometries(quality = 'high') {
 // ---------- 材質(1 体ずつの 色・模様・光り方) ----------
 // 1 体(1 部位)ごとの値:
 //   iCloth (vec3) 服の色 / iSkin (vec4) 肌の色 + マスの番号 / iFx (vec4) x 白く光る(当たった) y 凍る z 焦げる w 燃える(+)/しびれ(-)
-export function makeZombieMaterial(tex) {
+export function makeZombieMaterial(tex, quality = 'mid') {
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0 });
+  const stain = !!Detail.U && quality !== 'low';
   mat.onBeforeCompile = (sh) => {
+    if (stain) { sh.uniforms.uDtlMacro = Detail.U.uDtlMacro; sh.fragmentShader = '#define ZB_STAIN\n' + sh.fragmentShader; }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute vec3 iCloth; attribute vec4 iSkin; attribute vec4 iFx;
@@ -704,17 +707,40 @@ varying vec3 vCloth; varying vec3 vSkin; varying vec4 vFx;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
 { float tl = iSkin.w; vec2 tc = vec2(mod(tl, ${N}.0), floor(tl / ${N}.0 + 0.001));
   vMapUv = (clamp(uv, 0.0, 1.0) * ${(1 - 6 / T).toFixed(5)} + ${(3 / T).toFixed(5)} + tc) / ${N}.0; }
-vCloth = iCloth; vSkin = iSkin.rgb; vFx = iFx;`);
+vCloth = iCloth; vSkin = iSkin.rgb; vFx = iFx;`)
+      // 作り込み(2026-12-02): 世界での高さ(足もとの泥・下ほど暗く)と、部品の中の位置(服の しみ。動いても ずれない)
+      .replace('#include <fog_vertex>', `#include <fog_vertex>
+{ vec4 zw = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+  zw = instanceMatrix * zw;
+  #endif
+  vZY = ( modelMatrix * zw ).y; vZL = transformed; }`);
+    sh.vertexShader = 'varying float vZY;\nvarying vec3 vZL;\n' + sh.vertexShader;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vCloth; varying vec3 vSkin; varying vec4 vFx;`)
+varying vec3 vCloth; varying vec3 vSkin; varying vec4 vFx; varying float vZY; varying vec3 vZL;
+#ifdef ZB_STAIN
+uniform sampler2D uDtlMacro;
+#endif`)
       .replace('#include <map_fragment>', `
 vec4 texelColor = texture2D( map, vMapUv );
 vec3 tint = mix( vSkin, vec3(1.0), smoothstep(0.2, 0.42, texelColor.a) );
 tint = mix( tint, vCloth, smoothstep(0.58, 0.8, texelColor.a) );
 diffuseColor.rgb *= texelColor.rgb * tint;
 diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3(0.09, 0.07, 0.06), vFx.z );
-diffuseColor.rgb = mix( diffuseColor.rgb, vec3(0.45, 0.7, 0.95), vFx.y * 0.75 );`)
+diffuseColor.rgb = mix( diffuseColor.rgb, vec3(0.45, 0.7, 0.95), vFx.y * 0.75 );
+{ // 作り込み: 足もとの泥・はね返り / 体の下ほど 少し暗い(地面の照り返しが少ない)/ 服の 黒ずんだ しみ(1 体ずつ ちがう)
+  float zy = max( vZY, 0.0 );
+  float mud = exp( - zy * 3.2 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.19, 0.15, 0.11 ) * ( 0.6 + dot( diffuseColor.rgb, vec3( 0.4 ) ) ), mud * 0.42 );
+  diffuseColor.rgb *= 0.8 + 0.2 * smoothstep( 0.05, 1.45, zy );
+  #ifdef ZB_STAIN
+  // しみ: 汚れのむらの絵(detail-shade.js)を 部品の中の位置で読む。1 体ずつ ずらす
+  vec4 zm = texture2D( uDtlMacro, vec2( vZL.x + vZL.z * 0.8, vZL.y ) * 1.15 + ( vSkin.rg + vCloth.gb ) * 5.3 );
+  float stain = smoothstep( 0.36, 0.18, zm.r ) + smoothstep( 0.3, 0.12, zm.g ) * 0.6;
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.45, 0.33, 0.28 ), min( stain, 1.0 ) * smoothstep( 0.45, 0.85, texelColor.a ) * 0.7 );
+  #endif
+}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += vec3(1.0, 0.9, 0.8) * vFx.x * 0.45;
 totalEmissiveRadiance += vec3(0.12, 0.3, 0.55) * vFx.y * 0.18;
@@ -726,7 +752,7 @@ totalEmissiveRadiance += vec3(0.12, 0.3, 0.55) * vFx.y * 0.18;
   totalEmissiveRadiance += vFx.w > 0.0 ? vec3(1.0, 0.3, 0.03) * vFx.w * (0.15 + ember * 1.6) : vec3(0.35, 0.6, 1.0) * (-vFx.w);
 }`);
   };
-  mat.customProgramCacheKey = () => 'zombie-v1';
+  mat.customProgramCacheKey = () => 'zombie-v2' + (stain ? 's' : '');
   Air.rim(mat);                 // 第5弾: ふちの光(depth-air.js)
   return mat;
 }

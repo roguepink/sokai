@@ -15,7 +15,7 @@
 import * as THREE from '../vendor/three/build/three.module.min.js';
 
 const P = new THREE.Vector4(0, 0, 1, 0);     // AO の地図: 原点 x, z / 1÷大きさ / ぬれ具合(World.wet)
-const K = new THREE.Vector4(0.34, 0.42, 0.22, 0.5);   // 汚れの色の強さ / 明るさのむら / 細かい すり減り / 角の暗がりの強さ
+const K = new THREE.Vector4(0.45, 0.32, 0.3, 0.62);   // 汚れの色の強さ / 明るさのむら / 細かい すり減り / 角の暗がりの強さ
 const U = { uDtlMacro: { value: null }, uDtlAO: { value: null }, uDtlP: { value: P }, uDtlK: { value: K } };
 
 // ---------- 汚れのむらの絵(つなぎ目のない ゆらぎ) ----------
@@ -123,6 +123,8 @@ function aoTex(W, S, size) {
     const o = Math.min(255, b2[i] * 1.5 + c[i] * 0.45);
     a[i] = 255 - o;          // 1 = ひらけている
   }
+  let dark = 0; for (let i = 0; i < a.length; i += 7) if (a[i] < 200) dark++;
+  Detail.aoDark = dark * 7 / a.length;      // 暗い所の割合(確認用)
   const t = new THREE.DataTexture(a, S, S, THREE.RedFormat, THREE.UnsignedByteType);
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.colorSpace = THREE.NoColorSpace; t.unpackAlignment = 1;
@@ -154,6 +156,7 @@ uniform sampler2D uDtlMacro;
 `;
 const F_COLOR = `
 float dtlWet = 0.0;
+float dtlRefl = 0.0;
 {
   vec3 dW = vDtlW;
   if ( vDtlN > 0.6 ) {
@@ -162,10 +165,11 @@ float dtlWet = 0.0;
     #ifndef DTL_LOW
     vec4 ma = texture2D( uDtlMacro, p * 0.0243 );
     vec4 mb = texture2D( uDtlMacro, vec2( p.x * 0.6 - p.y * 0.8, p.x * 0.8 + p.y * 0.6 ) * 0.0885 + 0.31 );
-    float g = ma.r * 0.62 + mb.r * 0.38;
+    float g = ma.r * 0.6 + mb.r * 0.4;
     float lum = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
-    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.33, 0.29, 0.23 ) * ( 0.55 + lum ), smoothstep( 0.5, 0.95, 1.0 - g ) * uDtlK.x );
-    diffuseColor.rgb *= 1.0 + ( g - 0.5 ) * uDtlK.y + ( mb.g - 0.5 ) * uDtlK.z;
+    float dk = smoothstep( 0.42, 0.9, 1.0 - g );                 // しみ・土の汚れ(暗い方だけ はっきり)
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.32, 0.28, 0.22 ) * ( 0.5 + lum ), dk * uDtlK.x );
+    diffuseColor.rgb *= ( 1.0 - dk * uDtlK.y ) * ( 1.0 + smoothstep( 0.62, 0.95, g ) * 0.07 ) * ( 1.0 + ( mb.g - 0.5 ) * uDtlK.z );
     #endif
     if ( dW.y < 0.3 ) {
       float ao = texture2D( uDtlAO, ( p - uDtlP.xy ) * uDtlP.z ).r;
@@ -185,11 +189,22 @@ float dtlWet = 0.0;
     #ifndef DTL_LOW
     vec4 ms = texture2D( uDtlMacro, vec2( ( dW.x + dW.z ) * 0.071, h * 0.011 + 0.5 ) );
     diffuseColor.rgb *= 1.0 + ( ms.g - 0.5 ) * 0.2 + ( ms.r - 0.5 ) * 0.16;
+    // 暗い所(窓ガラス・店のガラス・車の窓)に 空が うつる(下の 0.8m は タイヤ・すき間なので のぞく)
+    dtlRefl = smoothstep( 0.13, 0.035, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ) * smoothstep( 0.75, 0.95, h );
     #endif
   }
 }`;
 const F_ROUGH = `
 roughnessFactor = mix( roughnessFactor, 0.08, dtlWet );`;
+// 映りこみ: 空(霧の色 = その時の空の明るさ)を、ななめから見るほど 強く。夜は 霧の色が暗いので 自然に 弱くなる
+const F_EMIS = `
+#if defined( USE_FOG ) && !defined( DTL_LOW )
+{
+  float fr = 1.0 - saturate( dot( normalize( vViewPosition ), normal ) );
+  fr = fr * fr * fr;
+  totalEmissiveRadiance += fogColor * ( dtlRefl * ( 0.05 + 0.55 * fr ) + dtlWet * ( 0.06 + 0.5 * fr ) );
+}
+#endif`;
 
 function patch(sh, low) {
   Object.assign(sh.uniforms, U);
@@ -197,7 +212,8 @@ function patch(sh, low) {
   sh.fragmentShader = (low ? '#define DTL_LOW\n' : '') + sh.fragmentShader
     .replace('#include <common>', '#include <common>\n' + F_PARS)
     .replace('#include <color_fragment>', '#include <color_fragment>' + F_COLOR)
-    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + F_ROUGH);
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + F_ROUGH)
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + F_EMIS);
 }
 
 export const Detail = {

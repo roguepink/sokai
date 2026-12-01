@@ -15,12 +15,12 @@ SEED_JS = "(() => { let s = 123456789; Math.random = function () { s ^= s << 13;
 # 場所: 名前 → (x, z)
 PLACES = {
     "plaza": (0, 12), "office": (152, -140), "china": (-76, 76), "neon": (76, 4),
-    "temple": (-152, -152), "shita": (-152, 0), "ruins": (76, 152), "west": (100, -245),
+    "temple": (-152, -152), "shita": (-152, 0), "ruins": (112, 150), "west": (100, -245),
     "forest": (0, -400), "harbor": (460, 0), "inside": ("bld", 0),
 }
 VIEWS = ["top", "tps", "fps"]
 FREEZE = """(() => { const G = __game; G.Input.auto = false; G.Zombies.reset(); if (G.FX.reset) G.FX.reset(); G.Director.update = () => {};
-  G.World.timeSpeed = 0; G.Player.vel && G.Player.vel.set(0, 0, 0);
+  G.World.timeSpeed = 0; G.World.setWeather && G.World.setWeather('clear', true); G.Player.vel && G.Player.vel.set(0, 0, 0);
   const st = document.createElement('style'); st.textContent = '#app > *:not(canvas){visibility:hidden !important} .overlay,#hud{visibility:hidden !important}'; document.head.appendChild(st); return 1; })()"""
 # 立てる所をさがし、いちばん遠くまで見通せる向きを返す
 PLACE_JS = """(([x, z]) => { const W = __game.World; let px = x, pz = z;
@@ -42,7 +42,7 @@ def shoot(page, outdir, places, views, times):
                 page.screenshot(path=str(outdir / f"{name}_{view}_{tn}.png"))
 
 
-def run(root, q, outdir, places, views, times, zombies):
+def run(root, q, outdir, places, views, times, zombies, js=""):
     from playwright.sync_api import sync_playwright
 
     class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -64,6 +64,9 @@ def run(root, q, outdir, places, views, times, zombies):
             page.wait_for_function("window.__stats && window.__stats.state === 'play'", timeout=180000)
             page.wait_for_timeout(1500)
             page.evaluate(FREEZE)
+            if js:
+                page.evaluate(js)
+                page.wait_for_timeout(500)
             if zombies:
                 # ゾンビを前に並べて止める(見た目の確認用)
                 page.evaluate("""(()=>{const G=__game; G.Zombies.update0=G.Zombies.update; return 1;})()""")
@@ -101,6 +104,7 @@ def main():
     ap.add_argument("--views", default="top,tps,fps")
     ap.add_argument("--times", default="day,night")
     ap.add_argument("--pair", default="")
+    ap.add_argument("--js", default="", help="止めたあとに動かす JS(確認用)")
     a = ap.parse_args()
     if a.pair:
         x, y = a.pair.split(",")
@@ -112,7 +116,7 @@ def main():
     places = a.only.split(",") if a.only else list(PLACES)
     tmap = {"day": 0.05, "dusk": 0.23, "night": 0.5}
     times = [(t, tmap[t]) for t in a.times.split(",")]
-    errs = run(root, a.q, outdir, places, a.views.split(","), times, False)
+    errs = run(root, a.q, outdir, places, a.views.split(","), times, False, a.js)
     print("errors", errs[:10])
 
 

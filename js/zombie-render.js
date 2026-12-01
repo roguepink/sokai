@@ -63,7 +63,7 @@ export const Render = {
   init(scene) {
     const tex = buildAtlas();
     const geos = buildGeometries(Engine.quality);
-    this.material = makeZombieMaterial(tex);
+    this.material = makeZombieMaterial(tex, Engine.quality);
     this.geos = geos;
     // 部位ごとの数: 体の数 × (左右なら 2) + ばらばらの部位
     const per = [1, 1, 1, 2, 2, 2, 2, 0.3, 0, 1, 0.15, 0.2];

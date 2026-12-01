@@ -193,16 +193,18 @@ function rrect(x, X, Y, w, h, r) {
   x.beginPath(); x.moveTo(X + r, Y); x.lineTo(X + w - r, Y); x.quadraticCurveTo(X + w, Y, X + w, Y + r); x.lineTo(X + w, Y + h - r); x.quadraticCurveTo(X + w, Y + h, X + w - r, Y + h);
   x.lineTo(X + r, Y + h); x.quadraticCurveTo(X, Y + h, X, Y + h - r); x.lineTo(X, Y + r); x.quadraticCurveTo(X, Y, X + r, Y); x.closePath();
 }
-function paintTex() {      // 道の白線(すり減り)
-  const S = 128, [c, x] = cnv(S);
-  x.fillStyle = '#fff'; x.fillRect(0, 0, S, S);
-  for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(110,110,110,${rr(0.2, 0.7)})`; x.beginPath(); x.ellipse(R() * S, R() * S, rr(1, 6), rr(1, 4), R() * 3, 0, 7); x.fill(); }
-  grain(x, S, S, 20);
+function paintTex() {      // 道の白線(すり減り)。作り込み: 点々(広い所で ヒョウ柄に見えた)をやめ、やわらかい すり減り・すじ・小さな欠け に
+  for (let i = 0; i < 1560; i++) R();        // 前と同じだけ 乱数を進める(あとの模様の並びを 変えない)
+  const L = seeded(4242), lr = (a, b) => a + L() * (b - a);
+  const S = 256, [c, x] = cnv(S);
+  x.fillStyle = rgb(236, 236, 232); x.fillRect(0, 0, S, S);
+  const soft = (cx, cy, r, col) => { for (const ox of [0, S, -S]) for (const oy of [0, S, -S]) { const g = x.createRadialGradient(cx + ox, cy + oy, 0, cx + ox, cy + oy, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(cx + ox - r, cy + oy - r, r * 2, r * 2); } };
+  for (let i = 0; i < 34; i++) soft(L() * S, L() * S, lr(14, 52), `rgba(120,120,118,${lr(0.1, 0.28)})`);
+  for (let i = 0; i < 70; i++) { x.strokeStyle = `rgba(110,110,108,${lr(0.05, 0.14)})`; x.lineWidth = lr(1, 3); const y = L() * S; x.beginPath(); x.moveTo(0, y); x.lineTo(S, y + lr(-6, 6)); x.stroke(); }
+  for (let i = 0; i < 46; i++) { x.fillStyle = `rgba(70,70,72,${lr(0.45, 0.8)})`; x.beginPath(); x.ellipse(L() * S, L() * S, lr(1, 3.2), lr(0.8, 2.2), L() * 3, 0, 7); x.fill(); }
+  grain(x, S, S, 14);
   return tex(c);
 }
-
-// ---------- ビルの壁(窓) ----------
-// 4 区画 × 4 階 = 12m × 14m。emissive は 明かりのついた窓
 function officeTex() {
   const S = 512, [c, x] = cnv(S), [ce, e] = cnv(S);
   x.fillStyle = rgb(196, 196, 192); x.fillRect(0, 0, S, S);
