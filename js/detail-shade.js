@@ -15,7 +15,7 @@
 import * as THREE from '../vendor/three/build/three.module.min.js';
 
 const P = new THREE.Vector4(0, 0, 1, 0);     // AO の地図: 原点 x, z / 1÷大きさ / ぬれ具合(World.wet)
-const K = new THREE.Vector4(0.45, 0.32, 0.3, 0.62);   // 汚れの色の強さ / 明るさのむら / 細かい すり減り / 角の暗がりの強さ
+const K = new THREE.Vector4(0.45, 0.32, 0.3, 0.68);   // 汚れの色の強さ / 明るさのむら / 細かい すり減り / 角の暗がりの強さ
 const U = { uDtlMacro: { value: null }, uDtlAO: { value: null }, uDtlP: { value: P }, uDtlK: { value: K } };
 
 // ---------- 汚れのむらの絵(つなぎ目のない ゆらぎ) ----------
@@ -126,12 +126,12 @@ function* aoJob(W, S, size) {
   const a = new Uint8Array(S * S), b2 = new Uint8Array(S * S), c = new Uint8Array(S * S);
   const STEP = 128;     // 1 回に 128 行(列)= 約 26 万点
   const pass = function* (fn, src, dst, r) { for (let i = 0; i < S; i += STEP) { fn(src, dst, S, r, i, Math.min(S, i + STEP)); yield; } };
-  // 近い暗がり(半径 約 1.2m を 2 回 = なめらか)
-  yield* pass(blurH, occ, a, 2); yield* pass(blurV, a, b2, 2); yield* pass(blurH, b2, a, 2); yield* pass(blurV, a, b2, 2);
+  // 近い暗がり(半径 約 1.8m を 2 回 = なめらか)
+  yield* pass(blurH, occ, a, 3); yield* pass(blurV, a, b2, 3); yield* pass(blurH, b2, a, 3); yield* pass(blurV, a, b2, 3);
   // 広い暗がり(建物に はさまれた 通り が 少し暗い。半径 約 4m)
   yield* pass(blurH, occ, a, 7); yield* pass(blurV, a, c, 7);
   for (let i = 0; i < occ.length; i++) {
-    const o = Math.min(255, b2[i] * 1.5 + c[i] * 0.3);
+    const o = Math.min(255, b2[i] * 1.8 + c[i] * 0.3);
     a[i] = 255 - o;          // 1 = ひらけている
     if ((i & 1048575) === 1048575) yield;
   }
@@ -176,23 +176,25 @@ float dtlRefl = 0.0;
     // 上を向いた面(地面・床・屋根)
     vec2 p = dW.xz;
     #ifndef DTL_LOW
-    vec4 ma = texture2D( uDtlMacro, p * 0.0243 );
-    vec4 mb = texture2D( uDtlMacro, vec2( p.x * 0.6 - p.y * 0.8, p.x * 0.8 + p.y * 0.6 ) * 0.0885 + 0.31 );
-    float g = ma.r * 0.6 + mb.r * 0.4;
+    // 汚れの絵は 1 回だけ読む(23m で 1 枚。少し回して 道の向きと そろわないように)。軽量化のため 2 回 → 1 回
+    vec4 ma = texture2D( uDtlMacro, vec2( p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8 ) * 0.043 );
+    float g = ma.r;
     float lum = dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
     float dk = smoothstep( 0.42, 0.9, 1.0 - g );                 // しみ・土の汚れ(暗い方だけ はっきり)
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.32, 0.28, 0.22 ) * ( 0.5 + lum ), dk * uDtlK.x );
-    diffuseColor.rgb *= ( 1.0 - dk * uDtlK.y ) * ( 1.0 + smoothstep( 0.62, 0.95, g ) * 0.07 ) * ( 1.0 + ( mb.g - 0.5 ) * uDtlK.z );
+    diffuseColor.rgb *= ( 1.0 - dk * uDtlK.y ) * ( 1.0 + smoothstep( 0.62, 0.95, g ) * 0.07 ) * ( 1.0 + ( ma.g - 0.5 ) * uDtlK.z );
     #endif
-    if ( dW.y < 0.3 ) {
+    #ifdef DTL_GROUND
+    if ( dW.y < 1.5 ) {      // 地面・床の材質だけ(ベンチの座面・車の屋根・屋上には かけない)。台の上の広場(〜1m)も入る
       float ao = texture2D( uDtlAO, ( p - uDtlP.xy ) * uDtlP.z ).r;
       diffuseColor.rgb *= mix( 1.0 - uDtlK.w, 1.0, ao * ao * ( 3.0 - 2.0 * ao ) );
       #ifndef DTL_LOW
       // 雨: 低い所に 水たまり(壁ぎわにも たまりやすい)
-      dtlWet = uDtlP.w * smoothstep( 0.6, 0.7, ma.b * 0.75 + mb.b * 0.25 + ( 1.0 - ao ) * 0.25 );
+      if ( uDtlP.w > 0.01 ) dtlWet = uDtlP.w * smoothstep( 0.6, 0.7, ma.b + ( 1.0 - ao ) * 0.25 );
       diffuseColor.rgb *= 1.0 - 0.4 * dtlWet;
       #endif
     }
+    #endif
   } else if ( abs( vDtlN ) < 0.35 ) {
     // 横を向いた面(壁): 足もとの暗がりと はね返りの汚れ、うすい雨だれ
     float h = max( dW.y, 0.0 );
@@ -200,8 +202,10 @@ float dtlRefl = 0.0;
     diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.25, 0.22, 0.18 ) * ( 0.5 + dot( diffuseColor.rgb, vec3( 0.33 ) ) ), base * 0.32 );
     diffuseColor.rgb *= 1.0 - base * 0.22 - exp( - h * 0.45 ) * 0.08;
     #ifndef DTL_LOW
-    vec4 ms = texture2D( uDtlMacro, vec2( ( dW.x + dW.z ) * 0.071, h * 0.011 + 0.5 ) );
-    diffuseColor.rgb *= 1.0 + ( ms.g - 0.5 ) * 0.2 + ( ms.r - 0.5 ) * 0.16;
+    if ( h < 14.0 ) {      // 雨だれのすじ(目に入る 下の方だけ)
+      vec4 ms = texture2D( uDtlMacro, vec2( ( dW.x + dW.z ) * 0.071, h * 0.011 + 0.5 ) );
+      diffuseColor.rgb *= 1.0 + ( ( ms.g - 0.5 ) * 0.2 + ( ms.r - 0.5 ) * 0.16 ) * smoothstep( 14.0, 9.0, h );
+    }
     // 暗い所(窓ガラス・車の窓)に 空が うつる(下の 0.8m は タイヤ・すき間なので のぞく)。車と ガラスのビルの材質だけ(DTL_REFL)
     #ifdef DTL_REFL
     dtlRefl = smoothstep( 0.13, 0.035, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ) * smoothstep( 0.75, 0.95, h );
@@ -214,17 +218,17 @@ roughnessFactor = mix( roughnessFactor, 0.08, dtlWet );`;
 // 映りこみ: 空(霧の色 = その時の空の明るさ)を、ななめから見るほど 強く。夜は 霧の色が暗いので 自然に 弱くなる
 const F_EMIS = `
 #if defined( USE_FOG ) && !defined( DTL_LOW )
-{
+if ( dtlRefl + dtlWet > 0.001 ) {      // 映る所だけ 計算する
   float fr = 1.0 - saturate( dot( normalize( vViewPosition ), normal ) );
   fr = fr * fr * fr;
   totalEmissiveRadiance += fogColor * ( dtlRefl * ( 0.03 + 0.4 * fr ) + dtlWet * ( 0.06 + 0.5 * fr ) );
 }
 #endif`;
 
-function patch(sh, low, refl) {
+function patch(sh, low, refl, ground) {
   Object.assign(sh.uniforms, U);
   sh.vertexShader = V_PARS + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>' + V_MAIN);
-  sh.fragmentShader = (low ? '#define DTL_LOW\n' : '') + (refl ? '#define DTL_REFL\n' : '') + sh.fragmentShader
+  sh.fragmentShader = (low ? '#define DTL_LOW\n' : '') + (refl ? '#define DTL_REFL\n' : '') + (ground ? '#define DTL_GROUND\n' : '') + sh.fragmentShader
     .replace('#include <common>', '#include <common>\n' + F_PARS)
     .replace('#include <color_fragment>', '#include <color_fragment>' + F_COLOR)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + F_ROUGH)
@@ -238,12 +242,12 @@ export const Detail = {
   enabled: true,
 
   // 材質 m に しかける(最初に描く前に)。前からある しかけ(cutout など)は 先に呼ぶ
-  hook(m, low, refl = false) {
+  hook(m, low, refl = false, ground = false) {
     if (!m || m.userData.dtl || !m.isMeshStandardMaterial) return;
     m.userData.dtl = true;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
-    m.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); patch(sh, low, refl); };
-    m.customProgramCacheKey = function () { return (low ? 'dtlL|' : refl ? 'dtlR|' : 'dtl|') + prevKey.call(this); };
+    m.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); patch(sh, low, refl, ground); };
+    m.customProgramCacheKey = function () { return (low ? 'dtlL' : 'dtl') + (refl ? 'R' : '') + (ground ? 'G|' : '|') + prevKey.call(this); };
     this.mats++;
   },
 
@@ -262,6 +266,8 @@ export const Detail = {
     const root = (m) => { while (m && !Object.prototype.hasOwnProperty.call(m, 'uuid')) m = Object.getPrototypeOf(m); return m; };
     // 映りこみは 車と ガラスのビル(窓の絵が 暗い所 = ガラス)だけ。地区の壁(M.facade)は つや消しの黒い壁が多いので つけない
     for (const k of ['car', 'office', 'apt', 'ribbon']) if (ok(M[k])) this.hook(M[k], low, true);
+    // 角の暗がり・水たまりは 地面と床の材質だけ
+    for (const k of ['asphalt', 'sidewalk', 'pave', 'ground', 'paint', 'decal', 'tile', 'lino', 'woodFloor', 'floorC']) if (ok(M[k])) this.hook(M[k], low, false, true);
     W.group.traverse((o) => {
       if (!o.isMesh) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];

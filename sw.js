@@ -5,7 +5,7 @@
    - ゲームを直しただけなら VERSION は そのままでいい
    - FILES(覚えるファイル)を足したり消したりしたら VERSION を 1つ上げる(古い覚えを 一斉に捨てる)
    - FILES に書き忘れたファイルも、ページが「読みこんだもの一覧」を送ってくるので覚えられる(index.html) */
-const VERSION = 'sokai-v9';
+const VERSION = 'sokai-v10';
 const FILES = [
   './', 'index.html', 'install.js', 'shots/1.jpg', 'shots/2.jpg', 'shots/3.jpg', 'shots/4.jpg', 'shots/5.jpg', 'manifest.webmanifest', 'css/style.css', 'css/view.css',
   'icon-192.png', 'icon-512.png', 'maskable-512.png', 'apple-touch-icon.png',
@@ -31,6 +31,7 @@ const FILES = [
   'js/boss-kaiju.js', 'js/depth-air.js', 'js/depth-ground.js', 'js/depth-post.js', 'js/ui-icons.js', 'js/world-western.js', 'js/world-westex.js', 'js/world-westkit.js', 'js/mem-diet.js',
   'js/kaiju-cam.js',
   'js/mecha.js', 'js/mecha-model.js', 'js/mecha-fx.js', 'js/mecha-crush.js', 'js/mecha-cam.js', 'js/mecha-ui.js', 'js/mecha-name.js', 'js/audio-mecha.js',
+  'js/detail-shade.js', 'js/detail-street.js',
 ];
 const WAIT = 4000;   // ネットがこれより遅ければ、覚えているものを先に出す(ミリ秒)
 

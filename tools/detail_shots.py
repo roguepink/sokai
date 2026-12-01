@@ -22,6 +22,7 @@ VIEWS = ["top", "tps", "fps"]
 FREEZE = """(() => { const G = __game; G.Input.auto = false; G.Zombies.reset(); if (G.FX.reset) G.FX.reset(); G.Director.update = () => {};
   G.World.timeSpeed = 0; G.World.setWeather && G.World.setWeather('clear', true); G.Player.vel && G.Player.vel.set(0, 0, 0);
   const st = document.createElement('style'); st.textContent = '#app > *:not(canvas){visibility:hidden !important} .overlay,#hud{visibility:hidden !important}'; document.head.appendChild(st); return 1; })()"""
+AO_WAIT = "(async()=>{try{const m=await import('./js/detail-shade.js'); for(let i=0;i<150&&m.Detail._job;i++) await new Promise(r=>setTimeout(r,100)); return m.Detail.aoReady;}catch(e){return 0;}})()"
 # 立てる所をさがし、いちばん遠くまで見通せる向きを返す
 PLACE_JS = """(([x, z]) => { const W = __game.World; let px = x, pz = z;
   if (x === 'bld') { const b = W.buildings.filter(b=>!b.small&&b.roofs&&b.roofs.length).sort((a,b)=>(b.maxX-b.minX)*(b.maxZ-b.minZ)-(a.maxX-a.minX)*(a.maxZ-a.minZ))[0]; px=(b.minX+b.maxX)/2; pz=(b.minZ+b.maxZ)/2; }
@@ -64,6 +65,8 @@ def run(root, q, outdir, places, views, times, zombies, js=""):
             page.wait_for_function("window.__stats && window.__stats.state === 'play'", timeout=180000)
             page.wait_for_timeout(1500)
             page.evaluate(FREEZE)
+            # 暗がりの地図(あとから焼く)が できるまで待つ(前の版には ないので 失敗しても よい)
+            print("ao", page.evaluate(AO_WAIT))
             if js:
                 page.evaluate(js)
                 page.wait_for_timeout(500)
