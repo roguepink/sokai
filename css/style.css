@@ -793,7 +793,7 @@ body.pc #controls .btn-summon { bottom: calc(var(--sab) + var(--sw-b) + var(--sw
 .mecha-bar em { font-style: normal; font-weight: 900; font-size: var(--fs-l); color: #fff; min-width: 1.6em; text-align: right; font-variant-numeric: tabular-nums; }
 .mecha-bar.hurry em { color: var(--gold); animation: blink .25s infinite alternate; }
 .mecha-bar.hidden { display: none; }
-@media (orientation: portrait) { .mecha-bar { left: 50%; bottom: auto; top: calc(var(--sat) + 104px); width: min(300px, 76vw); } }
+@media (orientation: portrait) { .mecha-bar { left: calc(var(--sal) + var(--edge) + 2px); transform: none; bottom: calc(var(--sab) + var(--sw-b) + var(--sw-h) + 94px); width: 62vw; } }
 body.pc .mecha-bar { left: 50%; bottom: calc(var(--sab) + 44px); width: 300px; }
 /* 召喚の演出(場面カットの間も 見える層) */
 #mechaFx { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }

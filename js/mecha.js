@@ -364,7 +364,8 @@ export const Mecha = {
       // 画面の まん中(主人公の 前)を ふさがないよう、左か右の 奥に 立つ(ねらいの側。行ったり来たり しない)
       const want = t ? (t.x - px > 12 ? 1 : t.x - px < -12 ? -1 : this._side || 1) : this._side || 1;
       if (want !== this._side) { this._sideT = (this._sideT || 0) + 1 / 60; if (this._sideT > 1.5 || !this._side) { this._side = want; this._sideT = 0; } } else this._sideT = 0;
-      return { x: px + this._side * 62, z: pz - 82 };
+      const tall = innerWidth < innerHeight;
+      return { x: px + this._side * (tall ? 58 : 62), z: pz - (tall ? 125 : 82) };
     }
     const vd = Engine.viewDir, f = 66, s = 30;
     return { x: px + vd.x * f - vd.z * s, z: pz + vd.z * f + vd.x * s };

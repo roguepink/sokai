@@ -111,7 +111,8 @@ export const Crush = {
     const size = W.half * 2;
     this.data = new Uint8Array(TEX * TEX);
     const t = this.tex = new THREE.DataTexture(this.data, TEX, TEX, THREE.RedFormat, THREE.UnsignedByteType);
-    t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+    // あとから 書きかえる(軽量化の mem-diet に 捨てさせない: userData.keep)
+    t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.userData.keep = true; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
     this.U = { uCrushTex: { value: t }, uCrushMap: { value: new THREE.Vector4(-W.half, -W.half, 1 / size, 0) } };
     this.texel = size / TEX;
     // 町の材質に しかける(最初に描く前)
