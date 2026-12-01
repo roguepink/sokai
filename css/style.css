@@ -746,3 +746,81 @@ body:not(.pc) .pc-only { display: none; }
 
 /* 第5弾の仕上げ: 場面カット(大怪獣の 全身を 遠くから映す 数秒)の間は 画面の部品を 引っこめる。警報の帯・名札・怒りの文字・ごほうびの札は 出したまま */
 body.cine #hud > :not(.banner):not(.sub-banner):not(.vignette):not(.fever-tint), body.cine #controls, body.cine #crosshair, body.cine .weapon-bar, body.cine #viewHint, body.cine #viewToast, body.cine #speedLines { opacity: 0 !important; transition: opacity .2s; }
+
+/* ================= 第6弾: 召喚ロボ(召喚ボタン・残り時間・召喚の演出。mecha-ui.js) ================= */
+/* 召喚ボタン: 紺の玉 + 金の ゲージの輪(たまるほど 輪がのびる)。たまると 金色に光って「召喚OK!」。出ている間は 水色の輪で 残り秒 */
+#controls .btn-summon { right: calc(var(--sar) + var(--ctl-e)); bottom: calc(var(--sab) + var(--sw-b) + var(--sw-h) + 14px); width: 74px; height: 74px;
+  flex-direction: column; gap: 0; color: #fff; --p: 0; --bc: rgba(255, 210, 80, .0);
+  border: 2.5px solid rgba(255,255,255,.55); background: radial-gradient(circle at 38% 30%, #5a6fae, #1d2a5c 52%, #0b1230);
+  box-shadow: 0 4px 0 rgba(0,0,0,.4), 0 0 18px var(--bc), inset 0 -6px 10px rgba(0,0,0,.3); transition: transform .06s, filter .12s; }
+#controls .btn-summon:not(.ready):not(.active) { filter: saturate(.6) brightness(.82); }
+.btn-summon .sm-ring { position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(var(--gold) calc(var(--p) * 360deg), rgba(255,255,255,.14) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+.btn-summon .sm-ico { font-size: 20px; line-height: 1; font-style: normal; filter: drop-shadow(0 0 4px rgba(255,210,80,.8)); }
+.btn-summon .sm-lbl { font-size: var(--fs-s); font-weight: 900; line-height: 1.1; letter-spacing: .02em; white-space: nowrap; }
+.btn-summon .sm-sub { font-size: var(--fs-xs); font-weight: 800; line-height: 1; opacity: .9; font-variant-numeric: tabular-nums; }
+#controls .btn-summon.ready { --bc: rgba(255, 200, 60, .85); border-color: #fff3c0; animation: smGlow .7s ease-in-out infinite alternate;
+  background: radial-gradient(circle at 38% 30%, #fff1b0, #f2a91c 48%, #9a4a00); color: #fff; }
+.btn-summon.ready .sm-ring { background: #ffe27a; }
+.btn-summon.ready .sm-lbl { font-size: var(--fs-s); text-shadow: 0 2px 0 rgba(90,30,0,.8); }
+.btn-summon.ready .sm-ico { font-size: 22px; filter: drop-shadow(0 0 6px #fff); }
+#controls .btn-summon.ready.smpop { animation: smPop .45s ease-out, smGlow .7s .45s ease-in-out infinite alternate; }
+@keyframes smGlow { from { box-shadow: 0 4px 0 rgba(0,0,0,.4), 0 0 10px rgba(255,200,60,.5); } to { box-shadow: 0 4px 0 rgba(0,0,0,.4), 0 0 34px 6px rgba(255,220,90,.95); } }
+@keyframes smPop { 0% { transform: scale(1.35); } 60% { transform: scale(.94); } }
+#controls .btn-summon.active { --bc: rgba(95, 224, 255, .7); background: radial-gradient(circle at 38% 30%, #9fe8ff, #2a7ac8 50%, #0b2e6a); }
+.btn-summon.active .sm-ring { background: conic-gradient(#8ff0ff calc(var(--p) * 360deg), rgba(255,255,255,.12) 0); }
+.btn-summon .keyhint { display: none; }
+body.pc .btn-summon .keyhint { display: block; position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); pointer-events: none; }
+body.pc #controls .btn-summon { bottom: calc(var(--sab) + var(--sw-b) + var(--sw-h) + 30px); width: 80px; height: 80px; }
+/* スマホ横(背が低い): 右上の 一時停止の下に(連続の数 COMBO は その左へ) */
+@media (orientation: landscape) and (max-height: 430px) {
+  #controls .btn-summon { top: calc(var(--sat) + var(--top) + var(--sq) + 12px); bottom: auto; right: calc(var(--sar) + var(--edge) + 4px); width: 64px; height: 64px; }
+  body:not(.pc) .hud-combo { right: calc(var(--sar) + var(--edge) + 84px); }
+  .btn-summon .sm-ico { font-size: 17px; }
+}
+/* 縦長: 武器の列の 上の 右はし */
+@media (orientation: portrait) {
+  #controls .btn-summon { right: calc(var(--sar) + 12px); bottom: calc(var(--sab) + var(--sw-b) + var(--sw-h) + 62px); width: 64px; height: 64px; }
+}
+/* 残り時間のバー(下の まんなか。無双ゲージの 上) */
+.mecha-bar { position: absolute; left: calc(50% - 60px); bottom: calc(var(--sab) + 40px); transform: translateX(-50%); width: min(270px, 38vw);
+  display: flex; align-items: center; gap: 6px; text-shadow: var(--stroke); pointer-events: none; }
+.mecha-bar b { font-size: var(--fs-xs); color: #bff4ff; white-space: nowrap; letter-spacing: .04em; }
+.mecha-bar .mb-track { flex: 1; height: 9px; border-radius: var(--r-pill); background: rgba(0,0,0,.5); border: 1.5px solid rgba(160,230,255,.7); overflow: hidden; }
+.mecha-bar .mb-track i { display: block; height: 100%; transform-origin: 0 50%; background: linear-gradient(90deg, #2a8cff, #8ff0ff 70%, #fff); box-shadow: 0 0 10px #5fe0ff; }
+.mecha-bar em { font-style: normal; font-weight: 900; font-size: var(--fs-l); color: #fff; min-width: 1.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.mecha-bar.hurry em { color: var(--gold); animation: blink .25s infinite alternate; }
+.mecha-bar.hidden { display: none; }
+@media (orientation: portrait) { .mecha-bar { left: 50%; bottom: auto; top: calc(var(--sat) + 104px); width: min(300px, 76vw); } }
+body.pc .mecha-bar { left: 50%; bottom: calc(var(--sab) + 44px); width: 300px; }
+/* 召喚の演出(場面カットの間も 見える層) */
+#mechaFx { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+#mechaFx > div { position: absolute; opacity: 0; }
+.mfx-flash { inset: 0; background: radial-gradient(circle at 50% 40%, #fff, #bff4ff 40%, rgba(95,224,255,.5)); }
+.mfx-flash.on { animation: mfxFlash 1.1s ease-out both; }
+.mfx-flash.on.soft { animation: mfxFlash2 .7s ease-out both; }
+@keyframes mfxFlash { 0% { opacity: 1; } 30% { opacity: .85; } 100% { opacity: 0; } }
+@keyframes mfxFlash2 { 0% { opacity: .55; } 100% { opacity: 0; } }
+.mfx-call { left: 50%; top: 40%; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; }
+.mfx-call b { display: block; font-size: min(78px, 14vh, 13vw); font-weight: 900; font-style: italic; color: #fff; letter-spacing: .06em;
+  text-shadow: 0 0 18px #5fe0ff, 0 0 42px #2a8cff, 0 4px 0 #0b2e6a, 3px 0 0 #0b2e6a, -3px 0 0 #0b2e6a; }
+.mfx-call small { display: block; font-size: var(--fs-m); letter-spacing: .6em; color: #bff4ff; text-shadow: var(--stroke); margin-top: 4px; }
+.mfx-call.on { animation: mfxCall 1.5s cubic-bezier(.2,1.3,.4,1) both; }
+@keyframes mfxCall { 0% { opacity: 0; transform: translate(-50%, -50%) scale(2.6); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.25); } }
+.mfx-card { left: 50%; bottom: 13%; transform: translateX(-50%); text-align: center; white-space: nowrap; padding: 6px 34px 10px; }
+.mfx-card small { display: block; font-size: var(--fs-s); color: var(--gold); letter-spacing: .35em; text-shadow: var(--stroke); }
+.mfx-card b { display: block; font-size: min(56px, 11vh, 10vw); font-weight: 900; color: #fff; letter-spacing: .12em; line-height: 1.15;
+  text-shadow: 0 0 14px rgba(95,224,255,.9), 0 3px 0 #0b1a40, 2px 0 0 #0b1a40, -2px 0 0 #0b1a40, 0 -2px 0 #0b1a40; }
+.mfx-card span { display: block; font-size: var(--fs-m); color: #cfeeff; letter-spacing: .2em; text-shadow: var(--stroke); }
+.mfx-card i { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: linear-gradient(90deg, transparent, #5fe0ff 20%, #fff 50%, #5fe0ff 80%, transparent); z-index: -1; transform: scaleX(0); }
+.mfx-card.on { animation: mfxCard 2.9s ease-out both; }
+.mfx-card.on i { animation: mfxLine 2.9s ease-out both; }
+@keyframes mfxCard { 0% { opacity: 0; letter-spacing: .6em; transform: translateX(-50%) scale(1.2); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-8px); } }
+@keyframes mfxLine { 0% { transform: scaleX(0); } 20% { transform: scaleX(1.15); } 85% { opacity: 1; } 100% { opacity: 0; transform: scaleX(1.3); } }
+.mfx-end { left: 50%; top: 30%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.mfx-end b { display: block; font-size: min(44px, 9vh, 8vw); font-weight: 900; font-style: italic; color: var(--gold); text-shadow: var(--stroke), 0 0 18px rgba(255,210,80,.7); }
+.mfx-end small { display: block; font-size: var(--fs-m); color: #fff; text-shadow: var(--stroke); }
+.mfx-end.on { animation: mfxEnd 2.4s ease-out both; }
+@keyframes mfxEnd { 0% { opacity: 0; transform: translateX(-50%) scale(1.6); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }

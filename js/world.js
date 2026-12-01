@@ -570,3 +570,14 @@ export const World = {
   get inside() { return this._cur; },
 };
 
+
+// ===================================================================
+// 第6弾(召喚ロボの係)が 足した API — ここから下だけ。中身は mecha-crush.js
+//   World.crush(x, z, r, {fx})  円(x, z, 半径 r m)に ふれた 建物・かべ・木・小物を まるごと こわす。こわれた 建物の数を返す。
+//     見た目は その場で 崩れて 低い がれきになる(町の材質の 頂点を 下げる)+ がれきの山・土ぼこり・火・煙の柱。
+//     ぶつかりの箱も 消える(通れる・道さがし地図も 直る)。次のゲーム(イベント reset)で 元どおり
+//   World.crushCount            このゲームで こわれた 建物の数
+// ===================================================================
+import { Crush } from './mecha-crush.js';
+World.crush = (x, z, r, o) => Crush.crush(x, z, r, o);
+Object.defineProperty(World, 'crushCount', { get: () => Crush.count });

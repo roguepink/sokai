@@ -34,6 +34,7 @@ export const Input = {
   dash: false,              // ダッシュ(押した瞬間だけ)。すばやく 2 回 = ジャンプ叩きつけ
   slam: false,              // ジャンプ叩きつけ(PC の G キー)
   weaponGrid: false,        // 武器を ぜんぶ ならべる画面(PC の T キー)
+  summon: false,            // 第6弾: 召喚(巨大ロボ)ボタン / PC の X キー(押した瞬間だけ)
   digitPress: false,        // 数字キーを押した(同じ数字を もう一度で 11〜・21〜。main が見る)
   auto: HASH.has('auto'),   // 自動操作
   enabled: false,           // プレイ中だけ true
@@ -174,6 +175,7 @@ export const Input = {
     vb.addEventListener('pointerup', vEnd);
     vb.addEventListener('pointercancel', () => { clearTimeout(vtimer); vt = 0; vb.classList.remove('down'); });
     tapButton(this.el.querySelector('.btn-dash'), () => { this.dash = true; });
+    tapButton(this.el.querySelector('.btn-summon'), () => { this.summon = true; });
 
     // PC: マウスを動かすと向きを変える(画面をクリックするとマウスが消える。Esc でもどる)
     addEventListener('mousemove', (e) => {
@@ -213,6 +215,7 @@ export const Input = {
       if (k === 'q') this.weaponDelta = -1;
       if (k === 'r' || k === 'tab') { this.weaponDelta = 1; e.preventDefault(); }
       if (k === 't') this.weaponGrid = true;
+      if (k === 'x') this.summon = true;
       if (/^[0-9]$/.test(k)) { this.weaponSelect = k === '0' ? 9 : +k - 1; this.digitPress = true; }
       if (k === ' ') { this.weaponDelta = 1; e.preventDefault(); }   // スペース = 次の武器(撃つのは クリック / J)
     });
@@ -286,6 +289,7 @@ export const Input = {
   consumeViewHold() { const v = this.viewHold; this.viewHold = false; return v; },
   consumeDash() { const v = this.dash; this.dash = false; return v; },
   consumeSlam() { const v = this.slam; this.slam = false; return v; },
+  consumeSummon() { const v = this.summon; this.summon = false; return v; },
   consumeWeaponGrid() { const v = this.weaponGrid; this.weaponGrid = false; return v; },
   consumeSpin() { const s = this.spin; this.spin = false; return s; },
   consumeWeaponDelta() { const d = this.weaponDelta; this.weaponDelta = 0; return d; },
@@ -330,7 +334,8 @@ function buildControls(root) {
     <button class="btn btn-view" type="button" aria-label="視点の切りかえ">👁<small>視点</small></button>
     <button class="btn btn-dash" type="button" aria-label="ダッシュ(2回で叩きつけ)"><span>ダッシュ</span><small>2回で叩きつけ</small></button>
     <button class="btn btn-spin" type="button" aria-label="回転斬り"><span>回転<br>斬り</span></button>
-    <button class="btn btn-fire" type="button" aria-label="撃つ"><span>撃つ</span></button>`;
+    <button class="btn btn-fire" type="button" aria-label="撃つ"><span>撃つ</span></button>
+    <button class="btn btn-summon" type="button" aria-label="召喚(巨大ロボ)"><i class="sm-ring"></i><b class="sm-ico">⚡</b><span class="sm-lbl">召喚</span><small class="sm-sub"></small><kbd class="keyhint">X</kbd></button>`;
   root.appendChild(el);
   return el;
 }
