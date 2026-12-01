@@ -26,10 +26,11 @@ def main():
     ap.add_argument("--png", default="")
     ap.add_argument("--cpu", type=float, default=0)
     ap.add_argument("--hash", default="play&auto")
+    ap.add_argument("--root", default="", help="別のフォルダの中身で開く(前の版と比べる用)")
     a = ap.parse_args()
     from playwright.sync_api import sync_playwright
     socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT))) as srv:
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=a.root or str(ROOT))) as srv:
         port = srv.server_address[1]
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         with sync_playwright() as p:
