@@ -1,17 +1,20 @@
 // 作り込みの係(2026-12-02): 町の「地面・壁の足もと・屋根」を、形を増やさずに リアルにする。
 //
 // しくみ(描く回数・三角の数は 増えない。模様 2 枚と、1 画素あたり 計算 少し):
-//  - 汚れのむら(大きい絵 1 枚 = 256 角): 地面・床・屋根に「場所で決まる」汚れ・すり減り・しみ を重ねる。
-//    同じ模様が 4〜12m ごとに くり返して見える(タイル感)のを、41m と 11m の 2 つの大きさで 重ねて 消す。
-//  - 角の暗がり(AO の地図 = 2048 角・1 色・マップ全体 1200m): 壁(World.boxes)のきわの地面を 暗くする。起動のとき 1 回だけ焼く。
-//    見下ろしで 建物が 地面に 「すわって」見える。建物の中でも 壁ぎわ・家具のまわりが 暗くなる
-//  - 壁の足もと: 下の 1m ほどを 暗く・土の色に(はね返りの汚れ)、上へ のびる うすい雨だれのすじ。計算だけ(模様の読み 1 回)
-//  - 雨: 地面の低い所に 水たまり(暗く・つるつる)。World.wet で 出る
-//  - 画質 low: 汚れのむら(模様の読み 2 回)を はぶき、角の暗がりと 壁の足もとだけ
+//  - 汚れのむら(大きい絵 1 枚 = 256 角・23m で 1 枚): 地面・床・屋根に「場所で決まる」汚れ・すり減り・しみ を重ねる。
+//    同じ模様が 4〜12m ごとに くり返して見える(タイル感)を やわらげる。読むのは 1 画素 1 回(軽さのため 2 回 → 1 回にした)
+//  - 角の暗がり(AO の地図 = 2048 角・1 色・マップ全体 1200m・4MB): 壁(World.boxes)のきわの地面を 暗くする。
+//    起動を 重くしないよう、遊びはじめてから 1 コマ 4ms まで 少しずつ焼く(それまでは 暗がりなし)。地面・床の材質だけ(DTL_GROUND)
+//    見下ろしで 建物が 地面に 「すわって」見える。建物の中でも 壁ぎわ・棚のまわりが 暗くなる
+//  - 壁の足もと: 下の 1m ほどを 暗く・土の色に(はね返りの汚れ)、下 14m までに うすい雨だれのすじ(模様の読み 1 回)
+//  - 雨: 地面の低い所・壁ぎわに 水たまり(暗く・つるつる・空が うつる)。World.wet で 出る
+//  - 映りこみ: 車と ガラスのビル(M.car / office / apt / ribbon)の 暗い所(窓)に 空の色。ななめから見るほど強い(DTL_REFL)
+//  - 画質 low: 汚れのむら・雨だれ・水たまり・映りこみ を はぶき、角の暗がりと 壁の足もとだけ
 //
-// 入れ方: World.generate の最後(描く前)に Detail.apply(World, quality)。材質は「おおもと」に しかけるので、
-// 分身の材質(matVariant = Object.create)にも そのまま効く。cutout などの 前からある しかけは 先に呼んでから 足す。
-// 模様は 生の絵(DataTexture)。描く側へ送ったら mem-diet.js が 配列を捨てる(あとから描きかえないので それでよい)。
+// 入れ方: World.generate の最後(描く前)に Detail.apply(World, quality)、World.update で Detail.update(wet)。材質の「おおもと」に しかけるので、
+// 分身の材質(matVariant = Object.create)にも そのまま効く。cutout などの 前からある しかけは 先に呼んでから 足す
+// (あとから しかける 召喚ロボの つぶれ(mecha-crush.js)も 同じ やり方で つながる)。
+// 模様は 生の絵(DataTexture)。この模様は mem-diet の見回りが 届かないので、描く側へ送ったら 自分で 配列を捨てる(dropAfterUpload)。
 import * as THREE from '../vendor/three/build/three.module.min.js';
 
 const P = new THREE.Vector4(0, 0, 1, 0);     // AO の地図: 原点 x, z / 1÷大きさ / ぬれ具合(World.wet)
@@ -123,15 +126,16 @@ function* aoJob(W, S, size) {
     }
     if ((i & 1023) === 1023) yield;
   }
-  const a = new Uint8Array(S * S), b2 = new Uint8Array(S * S), c = new Uint8Array(S * S);
+  // 作業用の配列は 3 つ(4MB ずつ。焼きおわったら 捨てる)。広い暗がりを先に作り、occ は 近い暗がりの 入れ物に 使い回す
+  const a = new Uint8Array(S * S), c = new Uint8Array(S * S);
   const STEP = 128;     // 1 回に 128 行(列)= 約 26 万点
   const pass = function* (fn, src, dst, r) { for (let i = 0; i < S; i += STEP) { fn(src, dst, S, r, i, Math.min(S, i + STEP)); yield; } };
-  // 近い暗がり(半径 約 1.8m を 2 回 = なめらか)
-  yield* pass(blurH, occ, a, 3); yield* pass(blurV, a, b2, 3); yield* pass(blurH, b2, a, 3); yield* pass(blurV, a, b2, 3);
   // 広い暗がり(建物に はさまれた 通り が 少し暗い。半径 約 4m)
   yield* pass(blurH, occ, a, 7); yield* pass(blurV, a, c, 7);
+  // 近い暗がり(半径 約 1.8m を 2 回 = なめらか)→ occ に
+  yield* pass(blurH, occ, a, 3); yield* pass(blurV, a, occ, 3); yield* pass(blurH, occ, a, 3); yield* pass(blurV, a, occ, 3);
   for (let i = 0; i < occ.length; i++) {
-    const o = Math.min(255, b2[i] * 1.8 + c[i] * 0.3);
+    const o = Math.min(255, occ[i] * 1.8 + c[i] * 0.3);
     a[i] = 255 - o;          // 1 = ひらけている
     if ((i & 1048575) === 1048575) yield;
   }
