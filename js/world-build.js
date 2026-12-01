@@ -17,6 +17,17 @@ export function col3(c, out = [1, 1, 1]) {
   out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return out;
 }
 
+// 軽量化(2026-12-02): 同じ材質を「まとめた形」と「たくさん置く形(InstancedMesh)」の両方で使うと、three は 描くたびに
+// シェーダーの えらび直し(getParameters …)をして CPU を使う(1 コマに 何十回)。使い方ごとに「分身」の材質を作って 分ける。
+// 分身は Object.create(元) なので、色・とうめい度・模様などは 元を変えれば いっしょに変わる(夜の光・炎のゆらぎ など)
+const _variants = new WeakMap();
+export function matVariant(mat, key) {
+  if (!mat) return mat;
+  let v = _variants.get(mat);
+  if (!v) _variants.set(mat, v = {});
+  return v[key] || (v[key] = Object.create(mat));
+}
+
 class Bucket {
   constructor(mat) { this.mat = mat; this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.v = 0; }
 }
@@ -155,9 +166,11 @@ export class Builder {
     for (const b of this.map.values()) {
       if (!b.v) continue;
       // 軽量化: 動かない まとめた形なので、描く側へ送ったら JS の配列は捨てる(mem-diet.js)
-      const mesh = new THREE.Mesh(Diet.geo(Builder.toGeometry(b)), b.mat);
+      const rs = recv && !b.mat.transparent;
+      // 影を受けない まとめ形は 分身の材質で(受ける形と シェーダーが ちがうため。matVariant)
+      const mesh = new THREE.Mesh(Diet.geo(Builder.toGeometry(b)), rs || b.mat.transparent ? b.mat : matVariant(b.mat, 'norecv'));
       mesh.castShadow = cast != null ? cast : !!b.mat.userData.cast;
-      mesh.receiveShadow = recv && !b.mat.transparent;
+      mesh.receiveShadow = rs;
       if (b.mat.transparent) mesh.renderOrder = order ?? 1;
       mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       group.add(mesh); out.push(mesh);
@@ -204,7 +217,7 @@ export class Instancer {
     for (const k of this.kinds.values()) {
       for (const c of k.chunks.values()) {
         const n = c.m.length / 16;
-        const mesh = new THREE.InstancedMesh(k.geo, k.mat, n);
+        const mesh = new THREE.InstancedMesh(k.geo, matVariant(k.mat, k.recv && !k.mat.transparent ? 'inst' : 'instN'), n);
         mesh.name = 'inst:' + k.name;
         mesh.instanceMatrix.array.set(c.m);
         if (c.hasCol) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c.c), 3);

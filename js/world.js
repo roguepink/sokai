@@ -52,6 +52,7 @@ export const World = {
 
   init(scene) {
     scene.add(this.group);
+    this.group.matrixAutoUpdate = false;      // 軽量化: 町の入れ物は動かない(毎コマ 中の全部の位置を 計算し直さない)
     const n = Math.ceil(CONFIG.WORLD_SIZE / CELL);
     this.gw = n;
     this.grid = Array.from({ length: n * n }, () => []);

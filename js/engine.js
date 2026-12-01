@@ -67,6 +67,9 @@ export const Engine = {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1a1b22);
     scene.fog = new THREE.Fog(0x1a1b22, CONFIG.RENDER.FOG_NEAR, CONFIG.RENDER.FOG_FAR);
+    // 軽量化: シーンそのものは動かさない。動くことにしておくと 毎コマ「全部の物の位置を 計算し直せ」となり、
+    // 動かない町の区画(2000 こ以上)まで 毎コマ 行列の かけ算をしていた。動く物は 自分で 計算するので 変わらない
+    scene.matrixAutoUpdate = false;
     this.scene = scene;
 
     this.camera = new THREE.PerspectiveCamera(C.FOV, 1, 0.5, 400);

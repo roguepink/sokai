@@ -8,6 +8,7 @@
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Engine } from './engine.js';
 import { Events } from './events.js';
+import { matVariant } from './world-build.js';
 
 const CHUNK = 400, CELL = 8;   // 区画 400m(境目は x,z = ±200。町の中は 1 つにまとまる)
 const BURNT = [0.07, 0.06, 0.055];
@@ -104,7 +105,8 @@ export const Brk = {
       let n = 0; for (const r of g.recs) n += r.stack;
       g.n = n; g.M = new Float32Array(n * 16); g.C = new Float32Array(n * 3).fill(1); g.key = -1;
       g.meshes = g.parts.map((p) => {
-        const mesh = new THREE.InstancedMesh(p.geo, p.mat, n);
+        // 材質は「たくさん置く形」用の分身(まとめた形と シェーダーが ちがうので 分ける。world-build.js の matVariant)
+        const mesh = new THREE.InstancedMesh(p.geo, matVariant(p.mat, p.mat.transparent ? 'instN' : 'inst'), n);
         mesh.name = 'brk:' + g.recs[0].kind;
         mesh.castShadow = !!p.mat.userData.cast && !p.mat.transparent; mesh.receiveShadow = !p.mat.transparent;
         if (p.mat.transparent) mesh.renderOrder = 2;
