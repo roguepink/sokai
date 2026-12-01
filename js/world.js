@@ -28,6 +28,7 @@ import { District, districtAt, DNAME, inWest } from './world-district.js';
 import { makeWestMaterials } from './world-westex.js';
 import { defineWestProps } from './world-westkit.js';
 import { genWestern, West } from './world-western.js';
+import { Detail } from './detail-shade.js';
 
 const CELL = 8;           // ぶつかり判定の区画の大きさ(m)
 const NAV = 1;            // 道さがし地図の1マス(m)
@@ -141,6 +142,8 @@ export const World = {
       mx.strokeStyle = 'rgba(255,210,120,0.95)'; mx.lineWidth = 1.5;
       mx.strokeRect((b.minX + h) * k, (b.minZ + h) * k, (b.maxX - b.minX) * k, (b.maxZ - b.minZ) * k);
     }
+    // 作り込み: 地面の汚れのむら・壁ぎわの暗がり・壁の足もと(detail-shade.js。描く前に 材質へ しかける)
+    Detail.apply(this, q);
     this._ctx = null;
   },
 
@@ -436,6 +439,7 @@ export const World = {
   // 毎フレーム: 入っている建物の屋根を消す(見下ろしのときだけ)・透かしの中心・水と炎のゆらぎ・空と天気・遠くの物を描かない
   update(dt, player) {
     this._time += dt;
+    Detail.update(Sky.wet);
     const px = player.pos.x, pz = player.pos.z;
     const b = this.buildingAt(px, pz);
     const top = Engine.viewMode === 'top';
