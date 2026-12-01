@@ -73,10 +73,10 @@ function macroTex() {
 }
 
 // ---------- 角の暗がりの地図(壁の箱から 焼く) ----------
-// 1 行ずつ / 1 列ずつ の 箱ぼかし(合計を 走らせる。半径に よらず 同じ速さ)
-function blurH(src, dst, S, r) {
+// 1 行ずつ / 1 列ずつ の 箱ぼかし(合計を 走らせる。半径に よらず 同じ速さ)。r0..r1 = 行(列)の はんい(何コマかに 分けるため)
+function blurH(src, dst, S, r, r0, r1) {
   const n = 2 * r + 1;
-  for (let y = 0; y < S; y++) {
+  for (let y = r0; y < r1; y++) {
     const o = y * S; let sum = 0;
     for (let x = -r; x <= r; x++) sum += src[o + Math.min(S - 1, Math.max(0, x))];
     for (let x = 0; x < S; x++) {
@@ -85,9 +85,9 @@ function blurH(src, dst, S, r) {
     }
   }
 }
-function blurV(src, dst, S, r) {
+function blurV(src, dst, S, r, c0, c1) {
   const n = 2 * r + 1;
-  for (let x = 0; x < S; x++) {
+  for (let x = c0; x < c1; x++) {
     let sum = 0;
     for (let y = -r; y <= r; y++) sum += src[Math.min(S - 1, Math.max(0, y)) * S + x];
     for (let y = 0; y < S; y++) {
@@ -96,10 +96,19 @@ function blurV(src, dst, S, r) {
     }
   }
 }
-function aoTex(W, S, size) {
+// 描く側へ送ったら 元の配列を捨てる(mem-diet の見回りは この模様に 届かないので 自分で)
+function dropAfterUpload(t) { t.onUpdate = () => { if (t.image) t.image.data = null; t.onUpdate = null; }; return t; }
+function white1() {
+  const t = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+  t.needsUpdate = true; return t;
+}
+// 角の暗がりの地図を 焼く仕事。起動を 重くしないよう、遊びはじめてから 1 コマに 数 ms ずつ 進める(yield で 区切る)
+function* aoJob(W, S, size) {
   const half = size / 2, k = S / size, occ = new Uint8Array(S * S);
   const G = 0.3;      // 箱を 少し太らせる(うすい壁でも 暗がりが出るように)
-  for (const b of W.boxes) {
+  const boxes = W.boxes.slice();
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
     if (b.maxX - b.minX > 300 || b.maxZ - b.minZ > 300) continue;      // マップのまわりの壁
     const w = b.h >= 2 ? 255 : b.h >= 0.9 ? 190 : 110;
     const x0 = (b.minX - G + half) * k, x1 = (b.maxX + G + half) * k, z0 = (b.minZ - G + half) * k, z1 = (b.maxZ + G + half) * k;
@@ -112,16 +121,19 @@ function aoTex(W, S, size) {
         const v = occ[o + x] + w * c; occ[o + x] = v > 255 ? 255 : v;
       }
     }
+    if ((i & 1023) === 1023) yield;
   }
-  const a = new Uint8Array(S * S), b2 = new Uint8Array(S * S);
+  const a = new Uint8Array(S * S), b2 = new Uint8Array(S * S), c = new Uint8Array(S * S);
+  const STEP = 128;     // 1 回に 128 行(列)= 約 26 万点
+  const pass = function* (fn, src, dst, r) { for (let i = 0; i < S; i += STEP) { fn(src, dst, S, r, i, Math.min(S, i + STEP)); yield; } };
   // 近い暗がり(半径 約 1.2m を 2 回 = なめらか)
-  blurH(occ, a, S, 2); blurV(a, b2, S, 2); blurH(b2, a, S, 2); blurV(a, b2, S, 2);
+  yield* pass(blurH, occ, a, 2); yield* pass(blurV, a, b2, 2); yield* pass(blurH, b2, a, 2); yield* pass(blurV, a, b2, 2);
   // 広い暗がり(建物に はさまれた 通り が 少し暗い。半径 約 4m)
-  const c = new Uint8Array(S * S);
-  blurH(occ, a, S, 7); blurV(a, c, S, 7);
+  yield* pass(blurH, occ, a, 7); yield* pass(blurV, a, c, 7);
   for (let i = 0; i < occ.length; i++) {
-    const o = Math.min(255, b2[i] * 1.5 + c[i] * 0.45);
+    const o = Math.min(255, b2[i] * 1.5 + c[i] * 0.3);
     a[i] = 255 - o;          // 1 = ひらけている
+    if ((i & 1048575) === 1048575) yield;
   }
   let dark = 0; for (let i = 0; i < a.length; i += 7) if (a[i] < 200) dark++;
   Detail.aoDark = dark * 7 / a.length;      // 暗い所の割合(確認用)
@@ -129,6 +141,7 @@ function aoTex(W, S, size) {
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.colorSpace = THREE.NoColorSpace; t.unpackAlignment = 1;
   t.needsUpdate = true;
+  dropAfterUpload(t);
   return t;
 }
 
@@ -189,8 +202,10 @@ float dtlRefl = 0.0;
     #ifndef DTL_LOW
     vec4 ms = texture2D( uDtlMacro, vec2( ( dW.x + dW.z ) * 0.071, h * 0.011 + 0.5 ) );
     diffuseColor.rgb *= 1.0 + ( ms.g - 0.5 ) * 0.2 + ( ms.r - 0.5 ) * 0.16;
-    // 暗い所(窓ガラス・店のガラス・車の窓)に 空が うつる(下の 0.8m は タイヤ・すき間なので のぞく)
+    // 暗い所(窓ガラス・車の窓)に 空が うつる(下の 0.8m は タイヤ・すき間なので のぞく)。車と ガラスのビルの材質だけ(DTL_REFL)
+    #ifdef DTL_REFL
     dtlRefl = smoothstep( 0.13, 0.035, dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ) * smoothstep( 0.75, 0.95, h );
+    #endif
     #endif
   }
 }`;
@@ -202,14 +217,14 @@ const F_EMIS = `
 {
   float fr = 1.0 - saturate( dot( normalize( vViewPosition ), normal ) );
   fr = fr * fr * fr;
-  totalEmissiveRadiance += fogColor * ( dtlRefl * ( 0.05 + 0.55 * fr ) + dtlWet * ( 0.06 + 0.5 * fr ) );
+  totalEmissiveRadiance += fogColor * ( dtlRefl * ( 0.03 + 0.4 * fr ) + dtlWet * ( 0.06 + 0.5 * fr ) );
 }
 #endif`;
 
-function patch(sh, low) {
+function patch(sh, low, refl) {
   Object.assign(sh.uniforms, U);
   sh.vertexShader = V_PARS + sh.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>' + V_MAIN);
-  sh.fragmentShader = (low ? '#define DTL_LOW\n' : '') + sh.fragmentShader
+  sh.fragmentShader = (low ? '#define DTL_LOW\n' : '') + (refl ? '#define DTL_REFL\n' : '') + sh.fragmentShader
     .replace('#include <common>', '#include <common>\n' + F_PARS)
     .replace('#include <color_fragment>', '#include <color_fragment>' + F_COLOR)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + F_ROUGH)
@@ -223,12 +238,12 @@ export const Detail = {
   enabled: true,
 
   // 材質 m に しかける(最初に描く前に)。前からある しかけ(cutout など)は 先に呼ぶ
-  hook(m, low) {
+  hook(m, low, refl = false) {
     if (!m || m.userData.dtl || !m.isMeshStandardMaterial) return;
     m.userData.dtl = true;
     const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
-    m.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); patch(sh, low); };
-    m.customProgramCacheKey = function () { return (low ? 'dtlL|' : 'dtl|') + prevKey.call(this); };
+    m.onBeforeCompile = function (sh, r) { prev.call(this, sh, r); patch(sh, low, refl); };
+    m.customProgramCacheKey = function () { return (low ? 'dtlL|' : refl ? 'dtlR|' : 'dtl|') + prevKey.call(this); };
     this.mats++;
   },
 
@@ -238,12 +253,15 @@ export const Detail = {
     const t0 = performance.now(), low = quality === 'low', M = W.M;
     const size = 1200, S = 2048;
     P.set(-size / 2, -size / 2, 1 / size, 0);
-    U.uDtlAO.value = aoTex(W, S, size);
-    if (!low) U.uDtlMacro.value = macroTex();
+    U.uDtlAO.value = white1();          // 焼きあがるまでは 暗がりなし
+    this._job = aoJob(W, S, size);
+    if (!low) U.uDtlMacro.value = dropAfterUpload(macroTex());
     const skip = new Set([M.foliage, M.glass, M.water, M.sea, M.arcade, M.sign, M.flame, M.pool, M.glow].filter(Boolean));
     const ok = (m) => m && m.isMeshStandardMaterial && !skip.has(m) && !m.flatShading && (!m.transparent || m === M.decal) && m.blending === THREE.NormalBlending;
     // 分身(Object.create)は おおもとに しかける
     const root = (m) => { while (m && !Object.prototype.hasOwnProperty.call(m, 'uuid')) m = Object.getPrototypeOf(m); return m; };
+    // 映りこみは 車と ガラスのビル(窓の絵が 暗い所 = ガラス)だけ。地区の壁(M.facade)は つや消しの黒い壁が多いので つけない
+    for (const k of ['car', 'office', 'apt', 'ribbon']) if (ok(M[k])) this.hook(M[k], low, true);
     W.group.traverse((o) => {
       if (!o.isMesh) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
@@ -253,6 +271,17 @@ export const Detail = {
     this.ms = Math.round(performance.now() - t0);
   },
 
-  // 毎コマ(安い): ぬれ具合
-  update(wet) { P.w = wet || 0; },
+  // 毎コマ(安い): ぬれ具合 / 暗がりの地図を 少しずつ焼く(1 回 4ms まで)
+  update(wet) {
+    P.w = wet || 0;
+    const j = this._job;
+    if (j) {
+      const t0 = performance.now();
+      let r;
+      do { r = j.next(); } while (!r.done && performance.now() - t0 < 4);
+      this.jobMs += performance.now() - t0;
+      if (r.done) { this._job = null; if (r.value) { U.uDtlAO.value = r.value; this.aoReady = true; } }
+    }
+  },
+  jobMs: 0, aoReady: false,
 };

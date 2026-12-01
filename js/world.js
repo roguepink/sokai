@@ -29,6 +29,7 @@ import { makeWestMaterials } from './world-westex.js';
 import { defineWestProps } from './world-westkit.js';
 import { genWestern, West } from './world-western.js';
 import { Detail } from './detail-shade.js';
+import { StreetKit } from './detail-street.js';
 
 const CELL = 8;           // ぶつかり判定の区画の大きさ(m)
 const NAV = 1;            // 道さがし地図の1マス(m)
@@ -127,6 +128,7 @@ export const World = {
     this.addBox(-h - 2, h, h + 2, h + 2, { h: 4, mesh: false });
     this.addBox(-h - 2, -h, -h, h, { h: 4, mesh: false });
     this.addBox(h, -h, h + 2, h, { h: 4, mesh: false });
+    StreetKit.flush(ctx);      // 作り込み: 建物の 1 階まわりの 小物(となりと くっついた面には 置かない)
     B.finish(this.group);
     I.finish(this.group);
     CB.finish(this.group, { cast: false, recv: false });
