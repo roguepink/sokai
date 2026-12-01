@@ -41,9 +41,12 @@ SETUP_JS = r"""(() => {
   const acc = window.__kei = { calls: 0, tris: 0, n: 0 };
   E.beforeRender.push(() => { const R = r.info.render; acc.calls += R.calls; acc.tris += R.triangles; acc.n++; r.info.reset(); });
   window.__keiReset = () => { acc.calls = 0; acc.tris = 0; acc.n = 0; };
+  // 描いたことのある形(= 描く側に写しがある)を おぼえる
+  const drawn = window.__keiDrawn = new WeakSet(), orig = r.renderBufferDirect;
+  r.renderBufferDirect = function (c, s, g) { drawn.add(g); return orig.apply(this, arguments); };
   window.__keiMem = () => {
     const sc = E.scene, geos = new Set(), texs = new Set();
-    let geoB = 0, texB = 0, objs = 0, visDraw = 0, farDraw = 0, hiddenDraw = 0, castOn = 0;
+    let geoB = 0, gpuGeoB = 0, cnvB = 0, texB = 0, objs = 0, visDraw = 0, farDraw = 0, hiddenDraw = 0, castOn = 0;
     const cam = E.camera.position, fogFar = sc.fog ? sc.fog.far : 400;
     const attrB = (a) => a ? (a.array ? a.array.byteLength : (a.data && a.data.array ? a.data.array.byteLength : 0)) : 0;
     const big = {};
@@ -54,9 +57,12 @@ SETUP_JS = r"""(() => {
       objs++;
       const draw = o.isMesh || o.isPoints || o.isLine || o.isSprite;
       if (o.geometry && !geos.has(o.geometry)) {
-        geos.add(o.geometry); let b = 0;
-        for (const k in o.geometry.attributes) b += attrB(o.geometry.attributes[k]);
-        b += attrB(o.geometry.index);
+        geos.add(o.geometry); let b = 0, gb = 0, freed = false;
+        const g = o.geometry, pc = g.attributes.position ? g.attributes.position.count : 0;
+        const full = (a, idx) => a ? (a.array ? attrB(a) : (freed = true, a.count * a.itemSize * (idx ? (pc > 65535 ? 4 : 2) : 4))) : 0;
+        for (const k in g.attributes) { b += attrB(g.attributes[k]); gb += full(g.attributes[k]); }
+        b += attrB(g.index); gb += full(g.index, true);
+        if (freed || drawn.has(g) || visChain(o)) gpuGeoB += gb;
         geoB += b;
         // どの係の物か(いちばん上の名前のある親)
         let top = o; while (top.parent && top.parent !== sc && top.parent.parent !== sc) top = top.parent;
@@ -86,7 +92,8 @@ SETUP_JS = r"""(() => {
     const texList = [];
     for (const t of texs) {
       const im = t.image; if (!im) continue;
-      const w = im.width || (im.data && im.width) || 0, h = im.height || 0;
+      const w = (t.userData && t.userData.gpuW) || im.width || 0, h = (t.userData && t.userData.gpuH) || im.height || 0;
+      if (typeof im.getContext === 'function') cnvB += im.width * im.height * 4;
       const mip = t.generateMipmaps && t.minFilter !== 1006 && t.minFilter !== 1003 ? 1.333 : 1;
       const bpp = t.isDataTexture && im.data ? im.data.BYTES_PER_ELEMENT * (t.format === 1023 ? 4 : t.format === 1028 ? 1 : 4) : 4;
       const b = w * h * bpp * mip * (t.isCubeTexture ? 6 : 1);
@@ -99,7 +106,7 @@ SETUP_JS = r"""(() => {
     if (E.composer && !E._noBloom) rtB += W * H * 4 * 2 * 2 + W * H * 4 * 0.7;   // composer 2 枚(半精度) + bloom のミップ
     const sh = E.sun && E.sun.shadow && E.sun.shadow.map; if (sh && r.shadowMap.enabled) rtB += E.sun.shadow.mapSize.x * E.sun.shadow.mapSize.y * 4 * 2;
     const bigList = Object.entries(big).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => [k, Math.round(v / 1024 / 1024 * 10) / 10]);
-    return { geoMB: geoB / 1048576, texMB: texB / 1048576, rtMB: rtB / 1048576, geos: geos.size, texs: texs.size,
+    return { geoMB: geoB / 1048576, gpuGeoMB: gpuGeoB / 1048576, cnvMB: cnvB / 1048576, texMB: texB / 1048576, rtMB: rtB / 1048576, geos: geos.size, texs: texs.size,
       infoGeo: r.info.memory.geometries, infoTex: r.info.memory.textures, objs, visDraw, hiddenDraw, farDraw, castOn,
       programs: (r.info.programs || []).length, bigGeo: bigList, bigTex: texList.slice(0, 12) };
   };
@@ -116,6 +123,7 @@ def main():
     ap.add_argument("--scenes", default=",".join(SCENES))
     ap.add_argument("--wait", type=float, default=2.5)
     ap.add_argument("--shots", action="store_true")
+    ap.add_argument("--root", default="", help="別のフォルダの中身を測る(前の版と比べる用)")
     a = ap.parse_args()
     from playwright.sync_api import sync_playwright
 
@@ -124,7 +132,7 @@ def main():
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *x):
             pass
-    handler = functools.partial(Quiet, directory=str(ROOT))
+    handler = functools.partial(Quiet, directory=a.root or str(ROOT))
     socketserver.TCPServer.allow_reuse_address = True
     res = {"q": a.q, "cpu": a.cpu, "scenes": {}}
     with socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler) as srv:
@@ -171,10 +179,11 @@ def main():
                 row = {"ms": st["s"]["ms"], "fps": st["s"]["fps"], "zombies": st["s"]["zombies"], "level": st["lvl"],
                        "calls": round(k["calls"] / max(1, k["n"]), 1), "tris": round(k["tris"] / max(1, k["n"])), "heapMB": round(heap, 1)}
                 row.update({kk: (round(v, 1) if isinstance(v, float) else v) for kk, v in mem.items()})
+                row["totalMB"] = round(row["heapMB"] + row["cnvMB"] + row["gpuGeoMB"] + row["texMB"] + row["rtMB"], 1)
                 res["scenes"][name] = row
                 if a.shots:
                     page.screenshot(path=str(outdir / f"{a.tag}-{a.q}-{name}.png"))
-                print(f"{name:12s} ms={row['ms']:5} fps={row['fps']:3} calls={row['calls']:6} tris={row['tris']:8} heap={row['heapMB']:6} geo={row['geoMB']:6} tex={row['texMB']:6} rt={row['rtMB']:5} vis={row['visDraw']} hid={row['hiddenDraw']} far={row['farDraw']} cast={row['castOn']} z={row['zombies']}", flush=True)
+                print(f"{name:12s} ms={row['ms']:5} fps={row['fps']:3} calls={row['calls']:6} tris={row['tris']:8} heap={row['heapMB']:6} cnv={row['cnvMB']:5} gGeo={row['gpuGeoMB']:5} tex={row['texMB']:6} TOTAL={row['totalMB']:6} rt={row['rtMB']:5} vis={row['visDraw']} hid={row['hiddenDraw']} far={row['farDraw']} cast={row['castOn']} z={row['zombies']}", flush=True)
             br.close()
         srv.shutdown()
     res["errors"] = errors[:20]

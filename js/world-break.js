@@ -1,5 +1,7 @@
 // マップ係: こわせる物・爆発する物(車・バス・ドラム缶・プロパン・ガスタンク・給油機・タンクローリー・ガラス・柵・木箱 …)。
-//  - 見た目は「種類 × 区画(200m)」ごとの InstancedMesh(1 つずつ消したり 焦がしたりできる)
+//  - 見た目は「種類 × 区画(400m)」ごとの InstancedMesh(1 つずつ消したり 焦がしたりできる)
+//    軽量化(2026-12-02): 描くのは「画面に入る物(+影の分 少し広く)・霧より手前」だけ。2 コマに 1 回 えらび直して 前へ詰める
+//    (前は 区画ぜんぶ = 町の車ぜんぶを 毎コマ 本体と影で描いていた)。元の行列は g.M / 色は g.C に持つ
 //  - World.damage(x, z, r, amount, {cause}) で 8m マスの地図から近い物だけ さがす(弾のたびに呼んでも軽い)
 //  - 爆発する物は FX.explosion・Zombies.damageCircle を呼び、イベント propExplode {x,z,radius,kind}。となりの物に 少しおくれて 燃え移る(連鎖)
 //  - こわれた車は 黒こげの残骸になって燃える(ぶつかり判定は そのまま)。小さい物は消えて、通れるようになる(道さがし地図も直す)
@@ -48,7 +50,7 @@ export const KINDS = {
   wlamp: { hp: 25, end: 'hide', fx: 'glass' },
 };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
-const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const _pm = new THREE.Matrix4(), _fr = new THREE.Frustum(), _sph = new THREE.Sphere();
 const _c = new THREE.Color();
 
 let FX = null, Zombies = null;
@@ -100,45 +102,98 @@ export const Brk = {
   finish(group) {
     for (const g of this._groups.values()) {
       let n = 0; for (const r of g.recs) n += r.stack;
+      g.n = n; g.M = new Float32Array(n * 16); g.C = new Float32Array(n * 3).fill(1); g.key = -1;
       g.meshes = g.parts.map((p) => {
         const mesh = new THREE.InstancedMesh(p.geo, p.mat, n);
         mesh.name = 'brk:' + g.recs[0].kind;
         mesh.castShadow = !!p.mat.userData.cast && !p.mat.transparent; mesh.receiveShadow = !p.mat.transparent;
         if (p.mat.transparent) mesh.renderOrder = 2;
         mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-        if (p.tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        if (p.tint) { mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+        mesh.frustumCulled = false;       // 画面の外は 自分で 省く(_visTick)。World._cull の対象からも 外れる
+        mesh.count = 0; mesh.visible = false;
         group.add(mesh);
         return mesh;
       });
       let i = 0;
       for (const r of g.recs) {
         r.i0 = i;
+        // 画面に入るかを はかる 丸(当たりの大きさ + 高さ)
+        r.vr = Math.max(r.ex, r.ez, 1.2 * r.s) + r.h * r.s * r.stack * 0.5;
         if (r.state === 1) { this._burnLook(r, false); if (Math.random() < 0.3) this.fires.push({ x: r.x, y: r.y + r.h * r.s * 0.6, z: r.z, size: 0.8, t: 3, life: 9e9 }); }
         for (let k = 0; k < r.stack; k++, i++) {
-          this._matrix(r, k, _m);
-          g.meshes.forEach((mesh, pi) => {
-            mesh.setMatrixAt(i, _m);
-            if (mesh.instanceColor) { const c = r.state === 1 ? BURNT : r.col || [1, 1, 1]; mesh.instanceColor.setXYZ(i, c[0], c[1], c[2]); }
-            void pi;
-          });
+          this._matrix(r, k, _m); _m.toArray(g.M, i * 16);
+          const c = r.state === 1 ? BURNT : r.col || [1, 1, 1];
+          g.C[i * 3] = c[0]; g.C[i * 3 + 1] = c[1]; g.C[i * 3 + 2] = c[2];
         }
       }
-      for (const mesh of g.meshes) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
     }
+    this._gl = [...this._groups.values()];
     this._seen = new Uint32Array(this.list.length + 1);
+    this._dirty = true;
+    Engine.beforeRender.push(() => this._visTick());
   },
 
+  // 画面に入る物だけを 前へ詰めて 描く(2 コマに 1 回。こわれた・焦げたときは すぐ)
+  _visTick() {
+    if (!this._dirty && (++this._tick & 1)) return;
+    this._dirty = false;
+    const cam = Engine.camera; if (!cam) return;
+    cam.updateMatrixWorld();
+    _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    _fr.setFromProjectionMatrix(_pm);
+    const cx = cam.position.x, cz = cam.position.z;
+    const fog = Engine.scene && Engine.scene.fog ? Engine.scene.fog.far : 300;
+    const MARGIN = 12;      // 影が 画面の中へ 落ちる分(低い太陽で 高さ 4m の物の影 ≒ 9m)と 2 コマ分の 動き
+    for (let gi = 0; gi < this._gl.length; gi++) {
+      const g = this._gl[gi], R = g.recs, M = g.M, C = g.C, ms = g.meshes;
+      const vis = Math.min((ms[0].material.userData && ms[0].material.userData.vis) || 1e9, fog) + 6;
+      let cnt = 0, key = 0;
+      for (let ri = 0; ri < R.length; ri++) {
+        const r = R[ri];
+        if (r.state === 2) continue;
+        const dx = r.x - cx, dz = r.z - cz, rad = r.vr + MARGIN;
+        if (dx * dx + dz * dz > (vis + rad) * (vis + rad)) continue;
+        _sph.center.set(r.x, r.y + r.vr * 0.5, r.z); _sph.radius = rad;
+        if (!_fr.intersectsSphere(_sph)) continue;
+        for (let k = 0; k < r.stack; k++) {
+          const src = r.i0 + k;
+          key = (key * 31 + src + 1) | 0;
+          for (let mi = 0; mi < ms.length; mi++) {
+            const mesh = ms[mi];
+            const A = mesh.instanceMatrix.array, so = src * 16, d = cnt * 16;
+            for (let q = 0; q < 16; q++) A[d + q] = M[so + q];
+            if (mesh.instanceColor) { const a = mesh.instanceColor.array; a[cnt * 3] = C[src * 3]; a[cnt * 3 + 1] = C[src * 3 + 1]; a[cnt * 3 + 2] = C[src * 3 + 2]; }
+          }
+          cnt++;
+        }
+      }
+      key = (key * 31 + cnt) | 0;
+      if (key === g.key && !g.force) continue;      // 前と同じ顔ぶれ: 送り直さない
+      g.key = key; g.force = false;
+      for (let mi = 0; mi < ms.length; mi++) {
+        const mesh = ms[mi];
+        mesh.count = cnt; mesh.visible = cnt > 0;
+        if (!cnt) continue;
+        mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, cnt * 16); mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) { mesh.instanceColor.clearUpdateRanges(); mesh.instanceColor.addUpdateRange(0, cnt * 3); mesh.instanceColor.needsUpdate = true; }
+      }
+    }
+  },
+  _tick: 0,
+
+  // 1 つの物の見た目を 書き直す(焦げた・消えた)。元の行列を直して、次のコマで 詰め直す
   _write(rec, hide) {
     const g = rec.g;
     for (let k = 0; k < rec.stack; k++) {
       const i = rec.i0 + k;
-      if (hide) _m.copy(ZERO); else this._matrix(rec, k, _m);
-      for (const mesh of g.meshes) {
-        mesh.setMatrixAt(i, _m);
-        mesh.instanceMatrix.addUpdateRange(i * 16, 16); mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor && !hide && rec.state === 1) { mesh.instanceColor.setXYZ(i, BURNT[0], BURNT[1], BURNT[2]); mesh.instanceColor.addUpdateRange(i * 3, 3); mesh.instanceColor.needsUpdate = true; }
+      if (!hide) {
+        this._matrix(rec, k, _m); _m.toArray(g.M, i * 16);
+        if (rec.state === 1) { g.C[i * 3] = BURNT[0]; g.C[i * 3 + 1] = BURNT[1]; g.C[i * 3 + 2] = BURNT[2]; }
       }
     }
+    g.force = true; this._dirty = true;
   },
   _burnLook(rec, random = true) {
     const R = random ? Math.random : () => 0.5;

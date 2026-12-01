@@ -10,6 +10,7 @@ import { damp, hashValue, HASH } from './util.js';
 import { ViewCam } from './view-camera.js';
 import { Air } from './depth-air.js';
 import { makeFinalPass } from './depth-post.js';
+import { Diet } from './mem-diet.js';
 
 const C = CONFIG.CAMERA, V = CONFIG.VIEW, RD = CONFIG.RENDER;
 
@@ -58,6 +59,9 @@ export const Engine = {
     r.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(r.domElement);
     r.domElement.id = 'game';
+    // 軽量化: 形・模様の 元の写しは 描く側へ送ったら捨てている(mem-diet.js)。描く準備が いったん なくなって もどったら
+    // 送り直せないので、ページを読みこみ直す(点数は 一時停止のたびに 保存されている)
+    r.domElement.addEventListener('webglcontextrestored', () => { try { location.reload(); } catch (e) {} });
     this.renderer = r;
 
     const scene = new THREE.Scene();
@@ -429,6 +433,8 @@ export const Engine = {
     this._measureFps();
     this._shadowTick();
     for (let i = 0; i < this.beforeRender.length; i++) this.beforeRender[i]();
+    // 軽量化: 描く側へ送りおわった canvas の模様を ちぢめる(2 秒に 1 回 見回る。mem-diet.js)
+    if ((this._dietT = (this._dietT || 0) - (realDt || 0.016)) <= 0) { this._dietT = 2; Diet.sweep(this.scene, this.renderer); }
     if (this.composer && !this._noBloom) this.composer.render(realDt);
     else this.renderer.render(this.scene, this.camera);
   },

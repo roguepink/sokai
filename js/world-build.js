@@ -3,6 +3,7 @@
 //  Instancer … 同じ形をたくさん(木・車・街灯…)を「区画 × 種類」ごとに InstancedMesh にする
 // どちらも区画(チャンク)ごとに分けるので、画面の外の区画は描かれない(視錐台カリング)。
 import * as THREE from '../vendor/three/build/three.module.min.js';
+import { Diet } from './mem-diet.js';
 
 const _c = new THREE.Color();
 const _v = new THREE.Vector3();
@@ -153,7 +154,8 @@ export class Builder {
     const out = [];
     for (const b of this.map.values()) {
       if (!b.v) continue;
-      const mesh = new THREE.Mesh(Builder.toGeometry(b), b.mat);
+      // 軽量化: 動かない まとめた形なので、描く側へ送ったら JS の配列は捨てる(mem-diet.js)
+      const mesh = new THREE.Mesh(Diet.geo(Builder.toGeometry(b)), b.mat);
       mesh.castShadow = cast != null ? cast : !!b.mat.userData.cast;
       mesh.receiveShadow = recv && !b.mat.transparent;
       if (b.mat.transparent) mesh.renderOrder = order ?? 1;
