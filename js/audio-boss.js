@@ -103,7 +103,7 @@ export const SOUNDS4 = {
     const k = Math.max(0, Math.min(1, (o && o.k) || 0));
     A.tn(t, { dur: 0.7, gain: 0.25 + 0.4 * k, a: 0.01, f0: 46, f1: 24 });
     A.nz(t, { dur: 0.9, gain: 0.08 + 0.14 * k, a: 0.03, type: 'lowpass', f0: 200 + 200 * k, f1: 60, verb: 0.6 });
-    A.duckMusic(0.75 - 0.25 * k, 0.5);
+    A.duckMusic(0.8 - 0.2 * k, 0.5);
   },
   kaijuStep(A, t, o) {
     const d = (o && o.d) || 60, k = Math.max(0.14, Math.min(1, 1.15 - d / 130)) * (o && o.heavy ? 1.15 : 1);
@@ -116,19 +116,19 @@ export const SOUNDS4 = {
   kaijuRoar(A, t) {
     A.nz(t, { dur: 0.6, gain: 0.1, a: 0.5, type: 'bandpass', f0: 300, f1: 900, q: 1 });      // 息を すいこむ
     kaijuVoice(A, t + 0.75, 2.2, 0.21, 47);
-    A.duckMusic(0.3, 2.8);
+    A.duckMusic(0.6, 1.5);
   },
   kaijuHowl(A, t) {
     kaijuVoice(A, t, 1.5, 0.2, 58, 0.45);
     A.nz(t, { dur: 0.9, gain: 0.3, a: 0.02, type: 'bandpass', f0: 1800, f1: 300, q: 0.8, verb: 0.5 });   // 空気が ふるえる
-    A.duckMusic(0.3, 1.6);
+    A.duckMusic(0.6, 1.5);
   },
   kaijuBreath(A, t, o) {
     const dur = (o && o.dur) || 2.8;
     A.nz(t, { dur, gain: 0.34, a: 0.15, type: 'lowpass', f0: 1500, f1: 500, q: 1.2, verb: 0.3 });
     A.nz(t, { dur, gain: 0.16, a: 0.2, type: 'bandpass', f0: 2600, q: 1, buf: A.crackle });
     A.tn(t, { dur, gain: 0.35, a: 0.2, wave: 'sawtooth', f0: 44, f1: 36, lp: 300 });
-    A.duckMusic(0.5, dur);
+    A.duckMusic(0.6, Math.min(1.5, dur));
   },
   kaijuTail(A, t) {
     A.nz(t, { dur: 1.1, gain: 0.3, a: 0.45, type: 'bandpass', f0: 180, f1: 1100, q: 1.3 });
@@ -136,7 +136,7 @@ export const SOUNDS4 = {
   },
   kaijuDeath(A, t) {
     kaijuVoice(A, t + 0.3, 2.8, 0.2, 52, 0.32);
-    A.duckMusic(0.3, 3.2);
+    A.duckMusic(0.6, 1.5);
   },
 
 
@@ -149,7 +149,7 @@ export const SOUNDS4 = {
     brass(A, t + 0.9, [-36, -29, -24], 1.25, 0.05, 700, 0.06, 0.5);
     A.tn(t + 0.9, { dur: 0.9, gain: 0.6, f0: 62, f1: 26 });
     A.nz(t + 0.9, { dur: 1.0, gain: 0.2, a: 0.02, type: 'lowpass', f0: 600, f1: 90, verb: 0.5 });
-    A.duckMusic(0.25, 2.0);
+    A.duckMusic(0.6, 1.5);
   },
 
   heroHit(A, t, o) {
@@ -166,7 +166,7 @@ export const SOUNDS4 = {
     growl(A, t, last ? 58 : 66, 1.1, 0.26, 1300);
     brass(A, t + 0.05, last ? [-24, -21, -18, -13] : [-24, -21, -18], 0.9, 0.035, 1500, 0.02, 0.5);   // 不気味な和音(減七)
     taiko(A, t, 1, 100); taiko(A, t + 0.22, 0.8, 90);
-    A.duckMusic(0.4, 1.2);
+    A.duckMusic(0.6, 1.2);
   },
 
   bossKill(A, t, o) {
@@ -175,7 +175,7 @@ export const SOUNDS4 = {
     A.nz(t, { dur: 1.4, gain: 0.8 * big, a: 0.004, type: 'lowpass', f0: 2600, f1: 90, verb: 0.5 });
     A.tn(t, { dur: 1.1, gain: 0.9 * big, f0: 72, f1: 24 });
     [1568, 2093, 2637, 3136].forEach((f, i) => A.tn(t + 0.05 + i * 0.03, { dur: 1.3, gain: 0.035, f0: f, verb: 0.55 }));
-    A.duckMusic(0.3, 1.6);
+    A.duckMusic(0.6, 1.5);
   },
 
   jpCoin(A, t, o) {
@@ -215,7 +215,7 @@ export const SOUNDS4 = {
     A.nz(t + 0.5, { dur: 1.8, gain: 0.17, type: 'highpass', f0: 4500, verb: 0.4 });
     // きらきら かけあがり
     [12, 16, 19, 24, 28, 31].forEach((s, i) => A.tn(t + 1.15 + i * 0.065, { dur: 0.3, gain: 0.04, wave: 'triangle', f0: note(s), verb: 0.4 }));
-    A.duckMusic(0.35, 2.4);
+    A.duckMusic(0.6, 1.5);
   },
 
   bossNova(A, t) {
@@ -223,7 +223,7 @@ export const SOUNDS4 = {
     A.nz(t, { dur: 1.2, gain: 0.6, a: 0.01, type: 'lowpass', f0: 3200, f1: 80, verb: 0.5 });
     A.nz(t + 0.02, { dur: 0.7, gain: 0.22, a: 0.08, type: 'bandpass', f0: 3000, f1: 300, q: 1.2 });
     [3951, 3136, 2637, 2093].forEach((f, i) => A.tn(t + 0.08 + i * 0.07, { dur: 0.9, gain: 0.028, f0: f, verb: 0.5 }));
-    A.duckMusic(0.3, 1.2);
+    A.duckMusic(0.6, 1.2);
   },
 
   bossTick(A, t, o) {

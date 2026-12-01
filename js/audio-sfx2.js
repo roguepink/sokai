@@ -83,7 +83,7 @@ export const SOUNDS2 = {
     A.nz(t, { dur: 0.05, gain: 0.5, type: 'highpass', f0: 2000 });
     A.tn(t, { dur: 0.6, gain: 0.85, f0: 75, f1: 24 });
     A.nz(t, { dur: 0.7, gain: 0.55, type: 'lowpass', f0: 1500, f1: 120, verb: 0.5 });
-    A.duckMusic(0.5, 0.4);
+    A.duckMusic(0.6, 0.4);
   },
   disc(A, t) {               // 回る刃が飛ぶ(シャキーン)
     A.tn(t, { dur: 0.2, gain: 0.1, wave: 'triangle', f0: 700, f1: 1500 });
@@ -154,7 +154,7 @@ export const SOUNDS2 = {
     A.tn(t, { dur: 0.55, gain: 0.85 * k, f0: 90, f1: 26 });
     A.nz(t, { dur: 0.6, gain: 0.5 * k, type: 'lowpass', f0: 2200, f1: 150, verb: 0.5 });
     [1250, 1870].forEach((f) => A.tn(t + 0.02, { dur: 0.4, gain: 0.03, f0: f, verb: 0.5 }));
-    A.duckMusic(0.5, 0.4);
+    A.duckMusic(0.6, 0.4);
   },
 
   // ================= 新しいゾンビ =================
@@ -200,7 +200,7 @@ export const SOUNDS2 = {
     [0, 4, 7, 12, 16].forEach((s) => { osc(A, t1, { wave: 'sawtooth', f0: note(s - 12), dur: 1.3, gain: 0.04, a: 0.01, lp: 3500, verb: 0.4 }); osc(A, t1, { wave: 'sawtooth', f0: note(s - 12) * 1.006, dur: 1.3, gain: 0.03, a: 0.01, lp: 3000 }); });
     A.tn(t1, { dur: 0.5, gain: 0.7, f0: 110, f1: 35 });
     A.nz(t1, { dur: 1.2, gain: 0.18, type: 'highpass', f0: 5000, verb: 0.4 });
-    A.duckMusic(0.4, 0.9);
+    A.duckMusic(0.6, 0.9);
   },
   feverend(A, t) {
     [7, 4, 0].forEach((s, i) => A.tn(t + i * 0.1, { dur: 0.3, gain: 0.05, wave: 'triangle', f0: note(s), verb: 0.3 }));
@@ -235,7 +235,7 @@ export const SOUNDS2 = {
     A.nz(t, { dur: 2.0, gain: 0.35, a: 0.5, type: 'lowpass', f0: 180, verb: 0.5 });
     A.tn(t, { dur: 2.0, gain: 0.3, a: 0.5, f0: 38, f1: 32 });
     [1, 1.5, 2].forEach((m) => osc(A, t + 0.3, { wave: 'sawtooth', f0: 73 * m, dur: 1.4, gain: 0.05, a: 0.3, lp: 900, verb: 0.5 }));
-    A.duckMusic(0.5, 2.0);
+    A.duckMusic(0.6, 1.5);
   },
   skyfall(A, t) {            // ヒュルルル(たくさん落ちてくる)
     for (let i = 0; i < 6; i++) A.tn(t + i * 0.15, { dur: 0.9, gain: 0.04, a: 0.05, f0: rnd(1600, 2200), f1: rnd(300, 500), pan: rnd(-0.8, 0.8) });
@@ -250,7 +250,7 @@ export const SOUNDS2 = {
     [[0, 0], [4, 0.09], [7, 0.18], [12, 0.27]].forEach(([s, d]) => A.tn(t + d, { dur: 0.14, gain: 0.07, wave: 'square', f0: note(s), lp: 3500 }));
     [0, 4, 7, 12, 16].forEach((s) => osc(A, t + 0.4, { wave: 'sawtooth', f0: note(s), dur: 1.0, gain: 0.035, a: 0.01, lp: 3500, verb: 0.4 }));
     A.tn(t + 0.4, { dur: 0.3, gain: 0.45, f0: 120, f1: 40 });
-    A.duckMusic(0.5, 1.0);
+    A.duckMusic(0.6, 1);
   },
   challengeFail(A, t) { [0, -1, -2, -3].forEach((s, i) => A.tn(t + i * 0.16, { dur: 0.22, gain: 0.05, wave: 'triangle', f0: note(s - 5) })); },
   discover(A, t) {           // ポロン♪(新しい場所)
@@ -302,7 +302,7 @@ export function bossRoar(A, t, type) {
   if (type === 'tank') {      // 装甲車: エンジン + クラクション
     SOUNDS2.rev(A, t0); SOUNDS2.carhorn(A, t0 + 0.8);
     A.tn(t0, { dur: 0.5, gain: 0.5, f0: 60, f1: 30 });
-    A.duckMusic(0.35, 2.0);
+    A.duckMusic(0.6, 1.5);
     return;
   }
   const dur = V.dur;
@@ -322,5 +322,5 @@ export function bossRoar(A, t, type) {
   A.nz(t0, { dur: dur * 0.9, gain: 0.22, a: 0.15, type: 'bandpass', f0: V.lp * 0.35, f1: V.lp * 0.2, q: 0.7, verb: 0.4 });
   A.tn(t0, { dur: 0.5, gain: 0.6, f0: 70, f1: 30 });
   if (type === 'gorilla') for (let i = 0; i < 6; i++) A.tn(t0 + dur + 0.1 + i * 0.13, { dur: 0.12, gain: 0.45, f0: 95, f1: 45 });   // 胸をたたく
-  A.duckMusic(0.35, dur + 0.6);
+  A.duckMusic(0.6, Math.min(1.5, dur + 0.6));
 }

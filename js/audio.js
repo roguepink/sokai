@@ -4,12 +4,22 @@
 //            BGM    → [音楽の音量] → [ダッキング(爆発の瞬間だけ BGM を下げる)] ─┼→ [全体の音量] → [リミッター(割れ防止)] → スピーカー
 //            爆発・うなり声などの一部 → [ひびき(リバーブ)] ─────────────────────┘
 // 1 秒に 18 発以上撃つ武器でも重くならないよう、音ごとに「最短の間隔」と、同時に鳴る数の上限を決めている。
+// 第7弾(音楽のリニューアル): BGM は audio-music.js(前もって作った 1 ループを 流す)。地区・ボス・大怪獣・ロボで 曲が変わる。
+//   優先: ロボ > 大怪獣(予告から) > ボス > 地区。地区の切りかえは 同じ所に 3 秒いたら。ボスを倒したら 勝利のジングル。
+//   ダッキング(大きい音で BGM を下げる)は 一番下 0.6・長くて 1.5 秒・短いもの(爆発など)は 1 秒に 1 回まで。
+//   iPhone で 音の装置が 止まったままに ならないよう、止まっていたら 次のタッチで 起こす(だめなら 作り直す)。
+//   確認用: Audio.musicInfo()(今の曲・状態・メモリ・作った時間)
 import { Events } from './events.js';
 import { loadSettings, saveSettings } from './engine.js';
 import { Zombies } from './zombies.js';
 import { Score } from './score.js';
 import { Bosses } from './ui-boss.js';
 import { Music } from './audio-bgm.js';
+import { MusicBox } from './audio-music.js';
+import { offlineOK } from './audio-kit.js';
+import { zoneSong } from './audio-songs.js';
+import { World } from './world.js';
+import { Player } from './player.js';
 import { SOUNDS2, GAP2, LEN2, IMPORTANT2, bossRoar } from './audio-sfx2.js';
 import { SOUNDS3, GAP3, LEN3, Weather } from './audio-world.js';
 import { SOUNDS4, GAP4, LEN4, IMPORTANT4 } from './audio-boss.js';
@@ -30,6 +40,8 @@ export const Audio = {
   muted: false, musicOn: true,
   noise: null, crackle: null,
   _last: {}, _ends: [], _state: 'title', _groanT: 0, _timer: null, _vibT: 0, _boomN: 0, _boomT: 0,
+  _duckShortT: -9, _duckUntil: 0, _duckAmt: 1, _mechaOn: false, _omenUntil: 0, _downT: -1e9, _dSong: null, _dCand: null, _dCandT: 0, _song: null,
+  _resumeFails: 0, _hiddenSuspend: false,
 
   init() {
     const s = loadSettings();
@@ -90,9 +102,25 @@ export const Audio = {
     });
     // 第4弾: ボスの登場・なぐられた・怒り・撃破の音は 演出係(ui-bossfx.js)が その瞬間に鳴らす(bossIntro・heroHit・bossPhase・bossKill …)
     Events.on('horde', () => this.play('horn'));
+    // ---- 第7弾: 曲の切りかえの 合図 ----
+    Events.on('mechaSummon', () => { this._mechaOn = true; this._sceneNow(); });
+    Events.on('mechaEnd', () => { this._mechaOn = false; if (this.music && this.music.setMechaRage) this.music.setMechaRage(false); this._sceneNow(); });
+    Events.on('mechaAct', (a) => {
+      const k = a && a.act;
+      if ((k === 'rageStart' || k === 'rageEnd') && this.music && this.music.setMechaRage) this.music.setMechaRage(k === 'rageStart');
+    });
+    Events.on('kaijuOmen', (o) => { this._omenUntil = performance.now() + (((o && o.sec) || 9) + 8) * 1000; if (this.music && this.music.prefetch) this.music.prefetch('kaiju'); this._sceneNow(); });
+    Events.on('bossSpawn', () => setTimeout(() => this._sceneNow(), 0));
+    Events.on('bossDown', () => { this._downT = performance.now(); });
     Events.on('newRecord', () => { this.play('fanfare'); this.vibrate([30, 40, 30, 40, 90]); });
 
-    Events.on('start', () => { this._state = 'play'; this._sfxLevel(); this.play('start'); this._musicStart('normal'); });
+    Events.on('start', () => {
+      this._state = 'play'; this._sfxLevel(); this.play('start');
+      this._mechaOn = false; this._omenUntil = 0; this._dSong = null; this._dCand = null;
+      if (this.music && this.music.setMechaRage) this.music.setMechaRage(false);
+      this._musicStart('normal');
+      if (this.music && this.music.prefetch) { this.music.prefetch('boss'); this.music.prefetch('victory'); }
+    });
     Events.on('pause', () => { this._state = 'paused'; if (this.music) this.music.stop(0.3); });
     Events.on('resume', () => { this._state = 'play'; this._musicStart(); });
     Events.on('finish', (d) => {
@@ -108,9 +136,13 @@ export const Audio = {
 
     document.addEventListener('visibilitychange', () => {
       if (!this.ctx) return;
-      if (document.hidden) this.ctx.suspend().catch(() => {});
-      else this.ctx.resume().catch(() => {});
+      if (document.hidden) { this._hiddenSuspend = true; this.ctx.suspend().catch(() => {}); }
+      else { this._hiddenSuspend = false; this._wake(false); }
     });
+    // iPhone: 音の装置が 止まったまま(電話・ほかのアプリの音・画面ロックのあと)に ならないよう、さわるたびに 確かめて 起こす
+    const kick = () => this._wake(true);
+    for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown']) document.addEventListener(ev, kick, { capture: true, passive: true });
+    window.addEventListener('pageshow', () => { this._hiddenSuspend = false; this._wake(false); });
   },
 
   // 最初のタップで呼ぶ(ブラウザの決まり)
@@ -127,7 +159,7 @@ export const Audio = {
       const comp = c.createDynamicsCompressor();
       comp.threshold.value = -18; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
       comp.connect(this.master);
-      this.sfx = c.createGain(); this.sfx.gain.value = 0.7; this.sfx.connect(comp);
+      this.sfx = c.createGain(); this.sfx.gain.value = 0.6; this.sfx.connect(comp);
       // ひびき
       this.verb = c.createGain(); this.verb.gain.value = 1;
       const cv = c.createConvolver(); cv.buffer = this._impulse(1.6);
@@ -135,15 +167,17 @@ export const Audio = {
       this.verb.connect(cv).connect(vg).connect(this.master);
       // 音楽
       this.duck = c.createGain(); this.duck.gain.value = 1; this.duck.connect(this.master);
-      this.musicBus = c.createGain(); this.musicBus.gain.value = 0.42; this.musicBus.connect(this.duck);
+      this.musicBus = c.createGain(); this.musicBus.gain.value = 0.46; this.musicBus.connect(this.duck);
       // ノイズ(使い回す)
       this.noise = this._noiseBuf(1.5, (i, n) => Math.random() * 2 - 1);
       this.crackle = this._noiseBuf(0.5, () => (Math.random() < 0.06 ? Math.random() * 2 - 1 : 0) * 1.6);
-      this.music = new Music(c, this.musicBus, this.noise);
+      // 曲: 前もって作る方式(使えない端末は 前の方式)
+      this.music = offlineOK() ? new MusicBox(c, this.musicBus, this.noise) : new Music(c, this.musicBus, this.noise);
       this.music.muted = this.muted || !this.musicOn;
       // iOS: 無音を 1 回鳴らして目を覚ます
       const b = c.createBufferSource(); b.buffer = c.createBuffer(1, 1, 22050); b.connect(c.destination); b.start(0);
       if (c.state === 'suspended') c.resume().catch(() => {});
+      c.onstatechange = () => { if (c === this.ctx && c.state === 'running') this._resumeFails = 0; };
       this._timer = setInterval(() => this._ambient(0.25), 250);
     } catch (e) { this.ctx = null; }
   },
@@ -182,14 +216,77 @@ export const Audio = {
 
   _sfxLevel() {
     // タイトルの見本プレイ中は小さめ
-    if (this.sfx) this.sfx.gain.setTargetAtTime(this._state === 'play' ? 0.7 : 0.3, this.ctx.currentTime, 0.1);
+    if (this.sfx) this.sfx.gain.setTargetAtTime(this._state === 'play' ? 0.6 : 0.26, this.ctx.currentTime, 0.1);
   },
 
   _musicStart(mode) {
     if (!this.music || !this.musicOn) return;
-    if (mode) this.music.setMode(mode);
     this.music.setVolume(this._state === 'title' ? 0.6 : 1);
+    if (this.music.setSong) {                       // 新しい方式
+      this.music.setSong(this._state === 'title' ? 'rock' : (this._song || 'rock'));
+      this.music.start();
+      return;
+    }
+    if (mode) this.music.setMode(mode);
     this.music.start(mode || this.music.wantMode);
+  },
+
+  // 今 流すべき曲(ロボ > 大怪獣 > ボス > 地区)
+  _pickSong(dt) {
+    if (this._state === 'title') return 'rock';
+    if (this._mechaOn) return 'mecha';
+    let kaiju = performance.now() < this._omenUntil, boss = false;
+    for (const b of Bosses.list) { const e = b.e; if (!e || e.alive === false) continue; if (e.type === 'kaiju') kaiju = true; else boss = true; }
+    if (kaiju) return 'kaiju';
+    if (boss) return 'boss';
+    // 地区: 同じ所に 3 秒いたら 切りかえる(境目で 行ったり来たりしても 忙しくしない)
+    let key = null;
+    try { const p = Player.pos; key = World.districtAt(p.x, p.z) || World.zoneAt(p.x, p.z); } catch (e) { key = null; }
+    const cand = zoneSong(key);
+    if (cand !== this._dCand) { this._dCand = cand; this._dCandT = 0; if (this.music && this.music.prefetch) this.music.prefetch(cand, true); }
+    else this._dCandT += dt;
+    if (!this._dSong || (cand !== this._dSong && this._dCandT >= 3)) this._dSong = cand;
+    return this._dSong;
+  },
+  // 曲を決めて 伝える(新しい方式だけ)
+  _sceneNow(dt = 0) {
+    const M = this.music; if (!M || !M.setSong || (this._state !== 'play' && this._state !== 'title')) return;
+    const id = this._pickSong(dt), prev = this._song;
+    if (id !== prev) {
+      this._song = id;
+      const victory = (prev === 'boss' || prev === 'kaiju') && id !== 'boss' && id !== 'kaiju' && id !== 'mecha' && performance.now() - this._downT < 5000;
+      M.setSong(id, { victory });
+    }
+    // ロボの ゲージが たまってきたら ロボの曲を 先に作って とっておく。大怪獣の予告中も
+    let mg = 0; try { const G = window.__game; mg = this._state === 'play' && G && G.Mecha ? (G.Mecha.gauge || 0) : 0; } catch (e) {}
+    if (M.pin) { M.pin('mecha', mg > 0.6 || this._mechaOn); M.pin('kaiju', id === 'kaiju'); }
+    if (mg > 0.6 && M.prefetch) M.prefetch('mecha', true);
+  },
+  // 確認用
+  musicInfo() { const M = this.music; if (!M) return { state: 'none' }; if (M.info) return Object.assign({ pick: this._song, ctx: this.ctx && this.ctx.state }, M.info); return { state: 'old', mode: M.mode, level: M.level, ctx: this.ctx && this.ctx.state }; },
+
+  // 音の装置を 起こす(gesture = さわった時)。何度やっても 動かなければ 作り直す
+  _wake(gesture) {
+    const c = this.ctx; if (!c || document.hidden || this._hiddenSuspend) return;
+    if (c.state === 'running') { this._resumeFails = 0; return; }
+    if (c.state === 'closed') { if (gesture) this._rebuild(); return; }
+    c.resume().then(() => { if (c.state === 'running') this._resumeFails = 0; }).catch(() => {});
+    if (!gesture) return;
+    setTimeout(() => {
+      if (this.ctx !== c || c.state === 'running' || document.hidden) return;
+      if (++this._resumeFails >= 3) this._rebuild();
+    }, 400);
+  },
+  _rebuild() {
+    const old = this.ctx;
+    try { if (this._timer) clearInterval(this._timer); } catch (e) {}
+    try { if (this.music && this.music.stop) this.music.stop(0.01); } catch (e) {}
+    this.ctx = null; this.music = null; this._timer = null; this._ends.length = 0; this._resumeFails = 0;
+    try { Weather.nodes = null; } catch (e) {}
+    try { if (old && old.state !== 'closed') old.close().catch(() => {}); } catch (e) {}
+    this.unlock();
+    this._song = null;
+    if (this._state === 'play' || this._state === 'title') this._musicStart();
   },
 
   // 盛り上がり・ボス・ゾンビのうなり声(0.25 秒ごと)
@@ -202,7 +299,8 @@ export const Audio = {
       const lv = fever || boss || combo >= 60 ? 3 : combo >= 25 ? 2 : combo >= 5 || n >= 90 ? 1 : 0;
       this.music.setLevel(lv);
       this.music.setFever(fever);
-      this.music.setMode(fever ? 'fever' : boss ? 'boss' : 'normal');
+      if (this.music.setSong) this._sceneNow(dt);
+      else this.music.setMode(fever ? 'fever' : boss ? 'boss' : 'normal');
       // ボスの怒り(形態)で ボスの曲が もっと激しく
       let rage = 0;
       if (boss) {
@@ -210,7 +308,8 @@ export const Audio = {
         rage = e.phase > 0 ? Math.min(2, e.phase - 1) : p < 1 / 3 ? 2 : p < 2 / 3 ? 1 : 0;
       }
       if (this.music.setRage) this.music.setRage(rage);
-    } else if (this.music && this._state === 'title') { this.music.setLevel(0); }
+      if (this.music.update) this.music.update();
+    } else if (this.music && this._state === 'title') { this.music.setLevel(0); if (this.music.setSong) { this._sceneNow(dt); this.music.update(); } }
     try { Weather.update(this, this.muted ? 'paused' : this._state); } catch (e) { /* 音で止めない */ }
     if (playing && !this.muted) {
       const n = safeCount();
@@ -252,11 +351,20 @@ export const Audio = {
     if (r >= 5) this.vibrate(Math.min(60, 15 + r * 4));
   },
 
-  // ダッキング: 大きい音の間、BGM を少し下げる
-  duckMusic(amount = 0.5, sec = 0.4) {
+  // ダッキング: 大きい音の間、BGM を少し下げる。
+  // 第7弾: 下げすぎ・回数が多すぎで「音楽が消える」と感じたので、一番下 0.6・長くて 1.5 秒・短いもの(0.6 秒以下)は 1 秒に 1 回まで。
+  // もっと深い ダッキングの途中なら、浅いもので 上書きしない
+  duckMusic(amount = 0.6, sec = 0.4) {
+    if (!this.duck || !this.ctx) return;
     const g = this.duck.gain, t = this.ctx.currentTime;
+    amount = Math.max(0.6, Math.min(1, amount)); sec = Math.min(1.5, Math.max(0.1, sec));
+    const short = sec <= 0.6;
+    if (short && t - this._duckShortT < 1) return;
+    if (t < this._duckUntil && amount >= this._duckAmt) return;
+    if (short) this._duckShortT = t;
+    this._duckUntil = t + sec; this._duckAmt = amount;
     g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
-    g.linearRampToValueAtTime(amount, t + 0.03); g.setTargetAtTime(1, t + sec, 0.25);
+    g.linearRampToValueAtTime(amount, t + 0.04); g.setTargetAtTime(1, t + sec, 0.2);
   },
 
   // ---------------- 部品 ----------------
@@ -412,7 +520,7 @@ const SOUNDS = {
     A.nz(t, { dur: 0.45 + 0.5 * s, gain: 0.85 * Math.min(1, s + 0.2) * q, a: 0.005, type: 'lowpass', f0: 1800 + 600 * s, f1: 110, verb: 0.45 });
     A.tn(t, { dur: 0.4 + 0.4 * s, gain: 0.9 * Math.min(1.1, s + 0.3) * q, f0: 80, f1: 26 });
     if (s > 1.2) A.nz(t + 0.05, { dur: 1.0, gain: 0.25 * q, a: 0.05, type: 'lowpass', f0: 400, f1: 60, verb: 0.6 });
-    A.duckMusic(0.55, 0.3 + 0.2 * s);
+    A.duckMusic(0.75, 0.25);           // 爆発: 浅く・短く(1 秒に 1 回まで)
   },
 
   // --- 剣・必殺技 ---
@@ -480,7 +588,7 @@ const SOUNDS = {
     [0, 4, 7, 12].forEach((s) => A.tn(t + 0.42, { dur: 1.1, gain: 0.06, a: 0.01, wave: 'sawtooth', f0: note(s), lp: 3500, verb: 0.4 }));
     A.nz(t + 0.42, { dur: 1.1, gain: 0.16, type: 'highpass', f0: 5000, verb: 0.3 });
     A.tn(t + 0.42, { dur: 0.3, gain: 0.5, f0: 120, f1: 40 });
-    A.duckMusic(0.5, 1.2);
+    A.duckMusic(0.6, 1.2);
   },
 
   // --- ボス ---
@@ -507,7 +615,7 @@ const SOUNDS = {
     lfo.start(t0); lfo.stop(t0 + dur + 0.05);
     A.nz(t0, { dur: dur * 0.9, gain: 0.22, a: 0.15, type: 'bandpass', f0: 420, f1: 260, q: 0.7, verb: 0.4 });
     A.tn(t0, { dur: 0.5, gain: 0.6, f0: 70, f1: 30 });
-    A.duckMusic(0.35, 2.4);
+    A.duckMusic(0.6, 1.5);
   },
   bossdeath(A, t) {
     SOUNDS.explosion(A, t, { r: 12 });
@@ -521,7 +629,7 @@ const SOUNDS = {
         o.detune.value = rnd(-8, 8);
       });
     }
-    A.duckMusic(0.5, 2.4);
+    A.duckMusic(0.6, 1.5);
   },
 
   // --- ゾンビ ---
